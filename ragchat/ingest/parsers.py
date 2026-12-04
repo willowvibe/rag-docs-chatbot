@@ -46,6 +46,19 @@ def _parse_markdown(path: Path, doc_id: str) -> list[Page]:
     return pages
 
 
+def _parse_text(path: Path, doc_id: str) -> list[Page]:
+    try:
+        body = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"text file is not valid UTF-8: {path}") from exc
+    pages: list[Page] = []
+    for number, part in enumerate(body.split("\f"), start=1):
+        text = _clean(part)
+        if text:
+            pages.append(Page(doc_id=doc_id, file=str(path), number=number, text=text))
+    return pages
+
+
 def _parse_html(path: Path, doc_id: str) -> list[Page]:
     soup = BeautifulSoup(path.read_text(encoding="utf-8"), "html.parser")
     chunks = soup.find_all("h1")
@@ -65,7 +78,13 @@ def _parse_html(path: Path, doc_id: str) -> list[Page]:
     return pages
 
 
-_PARSERS = {".pdf": _parse_pdf, ".md": _parse_markdown, ".html": _parse_html, ".htm": _parse_html}
+_PARSERS = {
+    ".pdf": _parse_pdf,
+    ".md": _parse_markdown,
+    ".txt": _parse_text,
+    ".html": _parse_html,
+    ".htm": _parse_html,
+}
 
 
 def parse_document(path: Path, doc_id: str) -> list[Page]:

@@ -7,10 +7,10 @@ from pathlib import Path
 
 from ragchat.embeddings import Embedder
 from ragchat.ingest.chunker import chunk_pages
-from ragchat.ingest.parsers import parse_document
+from ragchat.ingest.parsers import _PARSERS, parse_document
 from ragchat.store import Store
 
-SUPPORTED = {".pdf", ".md", ".html", ".htm"}
+SUPPORTED = set(_PARSERS)
 
 
 def doc_id_for(path: Path) -> str:

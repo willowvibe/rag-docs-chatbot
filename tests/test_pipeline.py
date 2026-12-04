@@ -11,7 +11,7 @@ def test_discovery_is_sorted_and_filters_by_extension(tmp_path):
     for name in ("b.md", "a.pdf", "c.txt", "d.html"):
         (tmp_path / name).write_text("x", encoding="utf-8")
     found = discover_documents(tmp_path)
-    assert [p.name for p in found] == ["a.pdf", "b.md", "d.html"]
+    assert [p.name for p in found] == ["a.pdf", "b.md", "c.txt", "d.html"]
 
 
 def test_discovery_accepts_a_single_file(tmp_path):
@@ -27,9 +27,10 @@ def test_discovery_ignores_manifest_json(tmp_path):
     assert [p.name for p in discover_documents(tmp_path)] == ["a.pdf"]
 
 
-def test_bundled_corpus_discovers_exactly_the_two_documents():
+def test_bundled_corpus_discovers_the_pdfs_and_license_text():
     corpus = Path(__file__).resolve().parent.parent / "corpus"
     assert [p.name for p in discover_documents(corpus)] == [
+        "LICENSE.corpus.txt",
         "nist-sp-800-63-4.pdf",
         "nist-sp-800-63b.pdf",
     ]

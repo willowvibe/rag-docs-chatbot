@@ -19,7 +19,7 @@ them down to the top-k passages used for the answer.
 
 Built and maintained by [WillowVibe](https://www.willowvibe.com). Need cited answers over your own documents? See our [AI on your data pilot](https://www.willowvibe.com/services/ai-on-your-data).
 
-**Status:** pre-release. What works today: PDF, Markdown and HTML ingestion; local BGE
+**Status:** pre-release. What works today: PDF, Markdown, plain-text and HTML ingestion; local BGE
 embeddings; pgvector storage and cosine search; LLM answers via Ollama Cloud, OpenRouter,
 or Anthropic (configurable model) grounded in retrieved passages with `[n]` citations and
 an explicit refusal; a rate-limited FastAPI service and web UI; a 40-question eval harness;

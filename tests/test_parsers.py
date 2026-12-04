@@ -66,8 +66,50 @@ def test_html_splits_on_h1(tmp_path):
     assert "first" not in pages[1].text
 
 
+def test_text_file_is_one_numbered_page(tmp_path):
+    doc = tmp_path / "notes.txt"
+    doc.write_text("First line.\nSecond line.\n", encoding="utf-8")
+
+    pages = parse_document(doc, "notes")
+
+    assert len(pages) == 1
+    assert pages[0].number == 1
+    assert pages[0].text == "First line.\nSecond line."
+    assert pages[0].doc_id == "notes"
+
+
+def test_text_form_feeds_preserve_page_numbers_and_blank_gaps(tmp_path):
+    doc = tmp_path / "pages.txt"
+    doc.write_text("First page.\f \fThird page.", encoding="utf-8")
+
+    pages = parse_document(doc, "pages")
+
+    assert [p.number for p in pages] == [1, 3]
+    assert [p.text for p in pages] == ["First page.", "Third page."]
+
+
+def test_empty_text_file_has_no_pages(tmp_path):
+    doc = tmp_path / "empty.txt"
+    doc.write_text("  \n\t", encoding="utf-8")
+
+    assert parse_document(doc, "empty") == []
+
+
+def test_invalid_utf8_text_raises_a_clear_error(tmp_path):
+    doc = tmp_path / "invalid.txt"
+    doc.write_bytes(b"valid text\xff")
+
+    try:
+        parse_document(doc, "invalid")
+    except ValueError as exc:
+        assert "not valid UTF-8" in str(exc)
+        assert str(doc) in str(exc)
+    else:
+        raise AssertionError("expected ValueError")
+
+
 def test_unknown_extension_raises(tmp_path):
-    bad = tmp_path / "x.txt"
+    bad = tmp_path / "x.docx"
     bad.write_text("hello", encoding="utf-8")
     try:
         parse_document(bad, "x")
