@@ -22,7 +22,8 @@ Built and maintained by [WillowVibe](https://www.willowvibe.com). Need cited ans
 **Status:** pre-release. What works today: PDF, Markdown and HTML ingestion; local BGE
 embeddings; pgvector storage and cosine search; LLM answers via Ollama Cloud, OpenRouter,
 or Anthropic (configurable model) grounded in retrieved passages with `[n]` citations and
-an explicit refusal; a rate-limited FastAPI service and web UI; a 40-question eval harness;
+an explicit refusal; a rate-limited FastAPI service and web UI; a 48-question eval harness
+(40 answerable + 8 unanswerable);
 a Docker quickstart; and CI. The public demo runs on the free open model
 `inclusionai/ling-3.2-flash` via OpenRouter (answers can take a few seconds; free providers
 may log prompts), with `nvidia/nemotron-3.5-super-vl:free` and then `glm-5.3-flash` on
@@ -33,17 +34,21 @@ default provider stays Ollama Cloud for self-hosters.
 ## Results
 
 The numbers below come from one recorded run of `make eval` ([eval/report.md](eval/report.md))
-on the 40-question golden set with the live demo's configuration (vector retrieval, no
-reranker, the free `inclusionai/ling-3.2-flash:free` via OpenRouter, k = 5). The earlier
-primary, `glm-5.3-flash` on Ollama Cloud, scored the same on every metric below except
-faithfulness (0.97 vs 0.967):
+on the 48-question golden set (40 answerable + 8 unanswerable) with vector retrieval, no
+reranker, k = 5, answered and judged by `qwen3.5:4b` on local Ollama. The demo's former
+primary `inclusionai/ling-3.2-flash:free` is no longer served on OpenRouter, OpenRouter's
+free tier caps at 50 requests/day (a full run needs 88 calls), and Ollama Cloud now bills
+every cloud model per token, so this run uses a local model instead. The retrieval-side
+numbers are model-independent and match the earlier recorded run:
 
 | Metric | Value |
 |---|---|
 | Evidence hit@5 | 87.5% |
 | Evidence MRR | 0.713 |
-| Citation contains the evidence | 87.5% |
+| Citation contains the evidence | 80.0% |
 | Faithfulness (LLM judge) | 0.97 |
+| Refusal accuracy (8 unanswerable questions) | 37.5% |
+| False refusal rate (40 answerable questions) | 0.0% |
 
 For free OpenRouter models run `LLM_PROVIDER=openrouter EVAL_MIN_INTERVAL_SECONDS=3.2 make eval` (≈19 calls/min).
 
@@ -53,11 +58,16 @@ With hybrid search plus the MiniLM reranker (on in Docker Compose), evidence hit
 **Caveats:**
 
 - Faithfulness is judged by the same model that answers, so it is self-assessed.
-- The judge marked two answers (q03, q38) as partly unsupported (0.33 each); that is the
-  whole gap below 1.0. Under the earlier `glm-5.3-flash` judge the gap came instead from one
-  correct refusal (q37) scored 0.0, so treat the score as indicative, not precise.
-- Five questions (q25, q32, q35, q37, q38) miss retrieval entirely, mostly
+- The judge marked three answers (q35, q39 at 0.67 and q37 at 0.33) as partly unsupported;
+  that is the whole gap below 1.0, so treat the score as indicative, not precise.
+- Four questions (q32, q35, q37, q38) miss retrieval entirely, mostly
   everyday-wording paraphrases — the main known weakness.
+- Refusal accuracy requires exact equality with the refusal sentence. The local 4B model
+  refused only 3 of the 8 unanswerable questions exactly; on q43/q44/q45/q48 it emitted the
+  refusal sentence plus extra text (q43 even echoed part of the system prompt), which the
+  strict metric counts as failures. q46 was answered confidently from unrelated passages —
+  a genuine hallucination of the kind this metric exists to catch. No answerable question
+  was refused (false refusal rate 0%).
 
 ## Quick start
 

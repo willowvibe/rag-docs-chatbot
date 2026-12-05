@@ -1,13 +1,17 @@
 {
-  "n": 40,
+  "n": 48,
+  "n_answerable": 40,
+  "n_refusal": 8,
   "k": 5,
   "hit_at_k": 0.9,
   "mrr": 0.719,
-  "grounding_rate": 0.875,
+  "grounding_rate": 0.825,
   "evidence_hit_at_k": 0.875,
   "evidence_mrr": 0.713,
-  "evidence_grounding_rate": 0.875,
+  "evidence_grounding_rate": 0.8,
   "faithfulness": 0.967,
+  "refusal_accuracy": 0.375,
+  "false_refusal_rate": 0.0,
   "judge_unparsed": 0,
   "per_question": [
     {
@@ -18,17 +22,19 @@
       "cited_gold_page": true,
       "cited_evidence": true,
       "faithfulness": 1.0,
-      "answer": "The minimum length for a password used as a single-factor authentication mechanism is 15 characters [2]. This requirement is specified for verifiers and CSPs under the password verifier requirements [2]."
+      "refused": false,
+      "answer": "According to NIST SP 800-63B, passwords used as a single-factor authentication mechanism must be a minimum of 15 characters in length [2]. Verifiers and CSPs may allow shorter passwords only if they are part of multi-factor authentication processes, which require a minimum of eight characters [2]. Additionally, verifiers should permit a maximum password length of at least 64 characters [2]."
     },
     {
       "id": "q02",
       "hit": true,
       "rank": 1,
       "evidence_rank": 1,
-      "cited_gold_page": true,
-      "cited_evidence": true,
+      "cited_gold_page": false,
+      "cited_evidence": false,
       "faithfulness": 1.0,
-      "answer": "When a password is used only as part of multi-factor authentication, it must be a minimum of eight characters in length [1]. Verifiers and CSPs may allow shorter passwords than single-factor ones, but not below this eight-character minimum [1]. This requirement is specified in the password verifier rules under Sec. 3.1.1.2 [1]."
+      "refused": false,
+      "answer": "According to NIST SP 800-63B, verifiers and CSPs may allow passwords used only as part of multi-factor authentication to be shorter than those used for single-factor authentication. However, these shorter passwords SHALL still meet a minimum length requirement of eight characters [2]. This contrasts with the general rule requiring a minimum of 15 characters for passwords used as a single-factor authentication mechanism [2]."
     },
     {
       "id": "q03",
@@ -37,8 +43,9 @@
       "evidence_rank": 1,
       "cited_gold_page": true,
       "cited_evidence": true,
-      "faithfulness": 0.333,
-      "answer": "Verifiers and CSPs SHALL NOT impose other composition rules (e.g., requiring mixtures of different character types) for passwords [2]. The only length requirements are a minimum of 15 characters for single-factor use, or 8 characters for multi-factor use [1]. No other composition rules may be imposed [2]."
+      "faithfulness": 1.0,
+      "refused": false,
+      "answer": "Based on the provided sources, verifiers and CSPs SHALL NOT impose other composition rules such as requiring mixtures of different character types [1]. Additionally, they SHALL NOT require subscribers to change passwords periodically unless there is evidence that the authenticator has been compromised [2]. Verifiers are also prohibited from prompting subscribers to use knowledge-based authentication questions when choosing passwords [2]. While verifiers may allow mistyping with minor adjustments like removing whitespace or differing cases for the leading character, this is only permitted if the password remains at least the required minimum length and its complexity is not significantly reduced [3]."
     },
     {
       "id": "q04",
@@ -48,7 +55,8 @@
       "cited_gold_page": true,
       "cited_evidence": true,
       "faithfulness": 1.0,
-      "answer": "No, verifiers and CSPs SHALL NOT require subscribers to change passwords periodically [1][2]. However, they SHALL force a change if there is evidence that the authenticator has been compromised [1][2]."
+      "refused": false,
+      "answer": "No, verifiers and CSPs SHALL NOT require subscribers to change passwords periodically [1]. However, verifiers SHALL force a password change if there is evidence that the authenticator has been compromised [2]. This rule applies regardless of whether the password was chosen by the subscriber or assigned randomly by the CSP [3]. Verifiers are also required to offer guidance to help subscribers choose strong passwords [4]. Additionally, verifiers must implement rate-limiting mechanisms to limit failed authentication attempts [5]."
     },
     {
       "id": "q05",
@@ -58,7 +66,8 @@
       "cited_gold_page": true,
       "cited_evidence": true,
       "faithfulness": 1.0,
-      "answer": "The minimum length of a look-up secret is at least six decimal digits (or equivalent) in length [1][2]. This requirement is specified for look-up secret authenticators and verifiers [1][2]."
+      "refused": false,
+      "answer": "The minimum length for a look-up secret is at least six decimal digits or an equivalent length [1]. This requirement applies to both session authentication and the storage of look-up secrets in hashed form [2]. If a look-up secret is shorter than the specified minimum security strength, additional verification requirements apply [3]."
     },
     {
       "id": "q06",
@@ -68,7 +77,8 @@
       "cited_gold_page": true,
       "cited_evidence": true,
       "faithfulness": 1.0,
-      "answer": "A secret from a look-up secret authenticator SHALL be used successfully only once [1]. This means each secret can be used exactly one time [1]. The source also notes that if the secret is derived from a grid card, each grid cell SHOULD be used only once [1]."
+      "refused": false,
+      "answer": "A secret from a look-up secret authenticator SHALL be used successfully only once [2]. If the look-up secret is derived from a grid card, each grid cell SHOULD also be used only once [1]. This single-use requirement limits the total number of authentications that can be accomplished using such secrets. Verifiers prompt the claimant for a secret from their authenticator to complete the authentication process [2]."
     },
     {
       "id": "q07",
@@ -78,7 +88,8 @@
       "cited_gold_page": true,
       "cited_evidence": true,
       "faithfulness": 1.0,
-      "answer": "Email is prohibited for out-of-band authentication because it may be vulnerable to access using only a password, interception in transit or at intermediate mail servers, and rerouting attacks such as DNS spoofing [1][2]. This prohibition does not apply to confirmation codes sent to validate email addresses or issued as recovery codes, as those are not authentication processes [1]."
+      "refused": false,
+      "answer": "Email is prohibited for out-of-band authentication because it may be vulnerable to specific security threats [1]. These vulnerabilities include access using only a password, interception in transit or at intermediate mail servers, and rerouting attacks such as DNS spoofing [2]. The guidelines explicitly state that email SHALL NOT be used for this purpose due to these risks [3]. While confirmation codes sent via email are not considered authentication processes, the prohibition applies to out-of-band authenticators themselves [1]."
     },
     {
       "id": "q08",
@@ -88,7 +99,8 @@
       "cited_gold_page": true,
       "cited_evidence": true,
       "faithfulness": 1.0,
-      "answer": "The authentication SHALL be considered invalid unless completed within 10 minutes [3]. This requirement applies to out-of-band authentication processes [3]."
+      "refused": false,
+      "answer": "An out-of-band authentication must be completed within 10 minutes or it is considered invalid [3]. The guidelines state that in all cases, the authentication SHALL be considered invalid unless completed within this time frame. Verifiers are also required to accept a given authentication secret as valid only once during its validity period to ensure replay resistance."
     },
     {
       "id": "q09",
@@ -98,7 +110,8 @@
       "cited_gold_page": true,
       "cited_evidence": true,
       "faithfulness": 1.0,
-      "answer": "The verifier shall limit consecutive failed authentication attempts using a specific authenticator on a single subscriber account to no more than 100 by disabling that authenticator [4]. This limit of 100 attempts is an upper bound, and agencies may impose lower limits [4]. If more than one authenticator is involved with an excessive number of attempts, both authenticators shall be disabled [4]. Disabled authenticators must be rebound to the subscriber account to be usable again [4]."
+      "refused": false,
+      "answer": "For a specific authenticator, a verifier SHALL limit consecutive failed authentication attempts to no more than 100 by disabling that authenticator [4]. This limit of 100 attempts is an upper bound, and agencies MAY impose lower limits based on risk-based decisions [3]. If the authenticator type involves multiple factors with excessive attempts, both authenticators SHALL be disabled [4]. Additionally, for activation secrets, the number of consecutive failed attempts is limited to no more than 10 [5]."
     },
     {
       "id": "q10",
@@ -108,17 +121,19 @@
       "cited_gold_page": true,
       "cited_evidence": true,
       "faithfulness": 1.0,
-      "answer": "The maximum overall reauthentication timeout at AAL2 is no more than 24 hours, as stated in the AAL2 reauthentication requirements [1]. This is a \"SHOULD\" recommendation, not a strict \"SHALL\" requirement, but it establishes the definite overall timeout limit [1]. The general session management rules confirm that when either the overall or inactivity timeout expires, the session must be terminated [2]."
+      "refused": false,
+      "answer": "Based on NIST SP 800-63B, the maximum overall reauthentication timeout at Authentication Assurance Level 2 (AAL2) should be no more than 24 hours [1]. This limit applies to periodic reauthentication of subscriber sessions to confirm continued presence [2]. While agencies may establish specific time limits in their system security plans, the guideline recommends this upper bound for AAL2 environments [2]."
     },
     {
       "id": "q11",
       "hit": true,
       "rank": 1,
       "evidence_rank": 1,
-      "cited_gold_page": true,
-      "cited_evidence": true,
+      "cited_gold_page": false,
+      "cited_evidence": false,
       "faithfulness": 1.0,
-      "answer": "The recommended inactivity timeout at AAL3 is no more than 15 minutes [1]. This is stated as a \"SHOULD\" requirement, meaning it is a recommendation rather than a strict mandate [1]. The overall reauthentication timeout at AAL3 must be no more than 12 hours [1]."
+      "refused": false,
+      "answer": "Based on NIST SP 800-63B, the recommended inactivity timeout for AAL3 sessions is no more than 15 minutes [2]. This requirement applies to periodic reauthentication of subscriber sessions at this assurance level [4]. The overall timeout limit for AAL3 is set at no more than 12 hours [2]. These guidelines ensure that session activity resets the inactivity timer while successful reauthentication resets both timeouts [4]."
     },
     {
       "id": "q12",
@@ -128,7 +143,8 @@
       "cited_gold_page": true,
       "cited_evidence": true,
       "faithfulness": 1.0,
-      "answer": "Session-binding secrets must be at least 64 bits in length [2]. This requirement is listed among the mandatory properties for secrets used for session binding, which also include being established during or immediately following authentication and generated using an approved random bit generator [2]."
+      "refused": false,
+      "answer": "Session-binding secrets must be at least 64 bits in length [2]. These secrets are established during or immediately following authentication using input from an approved random bit generator [2]. While some technologies may allow these secrets to persist, they SHALL NOT be used as bearer tokens that are retained across application restarts unless protected by cryptographic proof of possession mechanisms [1]. Additionally, these secrets must time out and cannot be accepted after the specific times specified in Sections 2.1.3, 2.2.3, and 2.3.3 depending on the Authentication Assurance Level (AAL) [2]."
     },
     {
       "id": "q13",
@@ -138,7 +154,8 @@
       "cited_gold_page": true,
       "cited_evidence": true,
       "faithfulness": 1.0,
-      "answer": "Session monitoring is sometimes called continuous authentication [1]."
+      "refused": false,
+      "answer": "Session monitoring is sometimes called continuous authentication [1]. This process involves the ongoing evaluation of session characteristics to detect possible fraud during a session. Examples of evaluated characteristics include usage patterns, behavioral biometrics, and geolocation [1]. The collection and processing of these characteristics must be included in a privacy risk assessment [1]."
     },
     {
       "id": "q14",
@@ -148,7 +165,8 @@
       "cited_gold_page": true,
       "cited_evidence": true,
       "faithfulness": 1.0,
-      "answer": "The question asks for the entropy requirement of a saved recovery code. According to the source on page 58, under section 4.2.1.1, the recovery code must include at least 64 bits from an approved random bit generator [1]. This directly answers the question about the required entropy.\n\nA saved recovery code must include at least 64 bits of entropy from an approved random bit generator [1]."
+      "refused": false,
+      "answer": "A saved recovery code must include at least 64 bits from an approved random bit generator [1]. This requirement ensures sufficient randomness for the security of the account recovery process. The code may be presented as numeric, printable ASCII, or a machine-readable optical label [1]. Verification of these codes is subject to specific throttling requirements outlined in Section 3.2.2 [2]."
     },
     {
       "id": "q15",
@@ -158,7 +176,8 @@
       "cited_gold_page": true,
       "cited_evidence": true,
       "faithfulness": 1.0,
-      "answer": "For every account recovery event, a notification must be sent to the subscriber or their designee [3]. This notification is intended to help detect fraudulent use of account recovery [1]. The notification must be sent to all stored notification addresses except postal addresses, unless specific exceptions apply, such as when the only other address is where an issued recovery code was sent [2]. These notifications provide clear instructions and contact information in case the recipient repudiates the event [2]."
+      "refused": false,
+      "answer": "For every account recovery event, a notification must be sent to the subscriber or their designee [3]. This requirement applies regardless of the specific recovery method used, such as saved codes or repeated identity proofing [1]. The notification SHALL provide clear instructions and contact information in case the recipient repudiates the event [2]. Additionally, account recovery notifications SHALL also be sent to a postal address under specific conditions where other notification addresses are unavailable or limited [2]. These notifications help detect fraudulent use of the account recovery process [1]."
     },
     {
       "id": "q16",
@@ -168,7 +187,8 @@
       "cited_gold_page": true,
       "cited_evidence": true,
       "faithfulness": 1.0,
-      "answer": "The biometric system SHALL operate with a false match rate (FMR) of one in 10000 or better for all demographic groups [1]. This FMR must be achieved under the conditions of a conformant attack, defined as a zero-effort impostor attempt [1]. The system must also be configured with a fixed threshold, as changing it for each demographic is not feasible [1]."
+      "refused": false,
+      "answer": "A biometric system must operate with a false match rate (FMR) of one in 10,000 or better for all demographic groups [1]. This performance requirement applies under the conditions of a conformant attack, defined as a zero-effort impostor attempt [5]. The FMR represents the probability that an impostor comparison will result in a match [2]. Achieving this low FMR is critical because biometric comparisons are probabilistic rather than deterministic [2]."
     },
     {
       "id": "q17",
@@ -178,7 +198,8 @@
       "cited_gold_page": true,
       "cited_evidence": true,
       "faithfulness": 1.0,
-      "answer": "No. Biometric characteristics cannot be used for single-factor authentication and must be combined with a physical authenticator as part of multi-factor authentication [3]. The guidelines explicitly state that biometrics \"SHALL only be used as part of multi-factor authentication with a physical authenticator\" [2]. Additionally, an alternative non-biometric authentication option must always be provided to the subscriber [2]. Biometrics do not constitute secrets and therefore cannot serve as standalone authenticators [3]."
+      "refused": false,
+      "answer": "No, biometric characteristics cannot be used for single-factor authentication [3]. They must be used only as part of multi-factor authentication combined with a physical authenticator [2]. Additionally, an alternative non-biometric authentication option shall always be provided to the subscriber [2]. Biometrics do not constitute secrets and therefore cannot serve alone as an acceptable secret for digital authentication [3]."
     },
     {
       "id": "q18",
@@ -188,7 +209,8 @@
       "cited_gold_page": true,
       "cited_evidence": true,
       "faithfulness": 1.0,
-      "answer": "At AAL2, when two single-factor authenticators are used, the combination must include one physical authenticator (something you have) from a specified list, used together with either a password or a biometric comparison [1]. The permitted physical authenticators listed are a look-up secret, an out-of-band device, or a single-factor OTP [1]. The source text cuts off after listing single-factor OTP, so the full list of permitted physical authenticators is not completely visible in the provided excerpt [1]."
+      "refused": false,
+      "answer": "At AAL2, if two single-factor authenticators are used, the combination must include one physical authenticator (something you have) [4]. This physical authenticator must be paired with either a password or a biometric comparison [1]. The permitted physical authenticators from this list include a look-up secret, an out-of-band device, or a single-factor OTP [1]."
     },
     {
       "id": "q19",
@@ -198,7 +220,8 @@
       "cited_gold_page": true,
       "cited_evidence": true,
       "faithfulness": 1.0,
-      "answer": "The Identity Assurance Level (IAL) refers to identity proofing functions [1]. It describes the robustness of the identity proofing process used to determine the identity of an individual [3]. IAL reflects the level of assurance that an applicant holds the claimed real-life identity [4]."
+      "refused": false,
+      "answer": "The Identity Assurance Level (IAL) refers specifically to identity proofing functions [1]. It describes the robustness of the process used to determine the identity of an individual [3]. The IAL is selected to mitigate risks resulting from potential failures in identity proofing [3]. According to the guidelines, IAL supports the real-world existence of a claimed identity and provides assurance that an applicant is associated with that identity [2]."
     },
     {
       "id": "q20",
@@ -208,7 +231,8 @@
       "cited_gold_page": true,
       "cited_evidence": true,
       "faithfulness": 1.0,
-      "answer": "AAL refers to authentication functions within the digital identity assurance framework [3]. More specifically, it describes the robustness of the authentication process itself and the binding between an authenticator and a specific individual\u2019s identifier [4]. The AAL is selected to mitigate risks that result from potential authentication failures [4]. It also reflects the level of assurance that the claimant is the same individual to whom the authenticator was registered [5]. Stronger authentication, meaning a higher AAL, requires malicious actors to expend greater resources to subvert the process [2]."
+      "refused": false,
+      "answer": "Based on source [3], the Authentication Assurance Level (AAL) refers specifically to authentication functions within the digital identity framework. Source [4] further clarifies that AAL describes the robustness of the authentication process itself and the binding between an authenticator and a specific individual's identifier. These levels are selected by organizations to mitigate risks resulting from potential authentication failures, with higher assurance levels requiring stronger technical controls such as phishing-resistant mechanisms or public-key cryptographic protocols [1]."
     },
     {
       "id": "q21",
@@ -218,7 +242,8 @@
       "cited_gold_page": true,
       "cited_evidence": true,
       "faithfulness": 1.0,
-      "answer": "The Federation Assurance Level (FAL) refers to federation functions when the relying party (RP) is connected to a credential service provider (CSP) or an identity provider (IdP) through a federated protocol [2]. It describes the robustness of the federation process used to communicate authentication and attribute information to an RP from an IdP, and is selected to mitigate risks from potential federation failures [3]. A FAL is a category that describes the process used in a federation transaction to communicate authentication events and subscriber attributes to an RP [4]."
+      "refused": false,
+      "answer": "The Federation Assurance Level (FAL) refers to a category that describes the process used in a federation transaction to communicate authentication events and subscriber attributes to a relying party [4]. It specifically relates to federation functions when a relying party is connected to a credential service provider or identity provider through a federated protocol [2]. The FAL measures the robustness of this communication process to mitigate risks resulting from potential federation failures [3]. According to NIST SP 800-63-4, there are three assurance levels for FAL: FAL1, FAL2, and FAL3, each offering varying degrees of protection against attacks such as forged assertions or IdP compromise [1]."
     },
     {
       "id": "q22",
@@ -228,17 +253,19 @@
       "cited_gold_page": true,
       "cited_evidence": true,
       "faithfulness": 1.0,
-      "answer": "To achieve AAL2, proof of possession and control of two distinct authentication factors is required through secure authentication protocols [1][2]. Approved cryptographic techniques are required [2][5]. Applications assessed at AAL2 must offer a phishing-resistant authentication option [1]. Authentication must use either a multi-factor authenticator or a combination of two separate authentication factors [5]."
+      "refused": false,
+      "answer": "To achieve Authentication Assurance Level 2 (AAL2), the claimant must prove possession and control of two distinct authentication factors [1]. This process requires the use of secure authentication protocols and approved cryptographic techniques [2]. Specifically, AAL2 mandates either a multi-factor authenticator or a combination of two separate single-factor authenticators [5]. If using two separate factors, one must be a physical authenticator paired with either a password or a biometric comparison [5]. Additionally, applications assessed at this level must offer phishing-resistant authentication options [1]."
     },
     {
       "id": "q23",
       "hit": true,
       "rank": 2,
       "evidence_rank": 1,
-      "cited_gold_page": true,
+      "cited_gold_page": false,
       "cited_evidence": true,
       "faithfulness": 1.0,
-      "answer": "An AAL3 authenticator must use a non-exportable private key [1][2]. This key must be part of a cryptographic authenticator that provides phishing resistance [1]. The private key must be stored in a hardware-protected, isolated environment to prevent it from being leaked [3]. Specifically, non-exportable authentication keys suitable for AAL3 must be stored in an isolated execution environment protected by hardware or in a separate processor with a controlled interface [5].\n\nSources:\n[1] corpus/nist-sp-800-63b.pdf, page 19\n[2] corpus/nist-sp-800-63-4.pdf, page 46\n[3] corpus/nist-sp-800-63b.pdf, page 19\n[5] corpus/nist-sp-800-63b.pdf, page 39"
+      "refused": false,
+      "answer": "An AAL3 authenticator must use a public-key cryptographic authenticator with a non-exportable private key [1]. This specific key type provides phishing resistance and protects authentication secrets from verifier compromise [3]. The private key is suitable for use at AAL3 only if it is stored in an isolated execution environment protected by hardware or a separate processor [5]. Additionally, the cryptographic authenticator must meet FIPS 140 Level 1 or higher overall requirements [3]."
     },
     {
       "id": "q24",
@@ -248,17 +275,19 @@
       "cited_gold_page": true,
       "cited_evidence": true,
       "faithfulness": 1.0,
-      "answer": "IAL3 requires a trained CSP representative (proofing agent) to interact directly with the applicant during an on-site attended identity proofing session, and it requires the collection of at least one biometric [1]. IAL1 only validates core attributes against authoritative or credible sources, while IAL2 requires additional evidence and a more rigorous validation process, but neither includes these direct-interaction or biometric requirements [1]. IAL3 also targets sophisticated attacks, advanced evidence falsification, theft, repudiation, and advanced social engineering, unlike the lower levels [2]."
+      "refused": false,
+      "answer": "IAL3 requires the collection of at least one biometric as part of an on-site attended identity proofing session [1]. It also mandates interaction with a trained CSP representative (proofing agent) during this process, which is not required for IAL1 or IAL2 [1]. Additionally, IAL3 aims to protect against advanced evidence falsification and repudiation, whereas IAL1 protects only against synthetic identities and IAL2 against basic evidence theft [2]. The user profile for IAL3 allows access to highly sensitive records and potential privileged server access, levels of data exposure not permitted in the lower assurance levels [2]."
     },
     {
       "id": "q25",
       "hit": true,
       "rank": 2,
       "evidence_rank": null,
-      "cited_gold_page": false,
+      "cited_gold_page": true,
       "cited_evidence": false,
       "faithfulness": 1.0,
-      "answer": "A claimant is a subject whose identity is to be verified using one or more authentication protocols [1][4]."
+      "refused": false,
+      "answer": "A **claimant** is defined as a subject whose identity is to be verified using one or more authentication protocols [1]. In this context, the claimant is the individual attempting to prove their identity to a verifier through an authentication process [2]. The term refers to the applicant or user whose claimed identity requires validation against authenticators they possess and control [4]. This verification ensures that the person interacting with the system is indeed the subscriber associated with the account in question [5]."
     },
     {
       "id": "q26",
@@ -268,7 +297,8 @@
       "cited_gold_page": true,
       "cited_evidence": true,
       "faithfulness": 1.0,
-      "answer": "A verifier is an entity that confirms the claimant\u2019s identity by verifying the claimant\u2019s possession and control of one or more authenticators using an authentication protocol [2]. To do this, the verifier needs to confirm the binding of the authenticators with the subscriber account and check that the subscriber account is active [2]. This definition is consistent across the guidelines, where the verifier\u2019s role is described identically in the terminology section [4]."
+      "refused": false,
+      "answer": "A verifier confirms the claimant's identity by verifying their possession and control of one or more authenticators using an authentication protocol [2]. To perform this confirmation, the verifier must establish that the authenticators are bound to the subscriber account and ensure the account is active [4]. Additionally, when collecting data such as passwords or One-Time Passwords (OTPs), the verifier SHALL use approved encryption and an authenticated protected channel [1]. The verifier also needs to confirm the binding of these authenticators with the subscriber account before granting access [2]."
     },
     {
       "id": "q27",
@@ -278,7 +308,8 @@
       "cited_gold_page": true,
       "cited_evidence": true,
       "faithfulness": 1.0,
-      "answer": "The Pass Rate (Overall) metric measures the \"Percentage of unique users who successfully complete identity proofing\" [1]. This metric is categorized under the \"Proofing\" type [1]. The document specifies that \"all references to unique users include both legitimate users and imposters\" [2]."
+      "refused": false,
+      "answer": "The Pass Rate (Overall) metric measures the percentage of unique users who successfully complete identity proofing [1]. This definition applies to both legitimate users and imposters, as noted in the document's table descriptions [2]. The metric is categorized under \"Proofing\" performance metrics within the continuous evaluation program [3]. Organizations are encouraged to track this metric alongside other inputs like customer feedback and threat analysis [4]. While specific metrics may vary based on technology, this overall pass rate remains a recommended standard for evaluation [5]."
     },
     {
       "id": "q28",
@@ -288,7 +319,8 @@
       "cited_gold_page": true,
       "cited_evidence": true,
       "faithfulness": 1.0,
-      "answer": "RPs and CSPs SHALL enable individuals to convey grievances and seek redress through an issue handling process that is documented, accessible, trackable, and usable by all individuals, with instructions easy to find on a public-facing website [1]. This process must include a governance model with documented roles and responsibilities, and it must be implemented as a dedicated function that impartially reviews evidence, collects additional evidence, and expeditiously resolves issues and determines corrective action [1]. Human support personnel must be available to intervene and override algorithmic adjudication outputs, and support personnel must be educated on issue handling procedures, avenues for redress, and alternatives to gain access to services [1]. Organizations must also implement a process for personnel and technologies to report and address major barriers and grievances, and incorporate findings into continuous evaluation and improvement activities [1].\n\nI don't know based on the provided documents."
+      "refused": false,
+      "answer": "RPs and CSPs must enable individuals to convey grievances and seek redress through a documented, accessible, trackable, and usable issue handling process [1]. This process should include procedures for impartially reviewing evidence and expeditiously resolving issues to determine corrective action [1]. Additionally, organizations are required to institute a governance model with documented roles and responsibilities for this process [1]. Human support personnel must be available to intervene and override outputs generated by algorithmic support mechanisms [1]. Finally, findings from the issue handling process should be incorporated into continuous evaluation and improvement activities [1]."
     },
     {
       "id": "q29",
@@ -298,7 +330,8 @@
       "cited_gold_page": true,
       "cited_evidence": true,
       "faithfulness": 1.0,
-      "answer": "Organizations must document all uses of AI/ML and communicate them to relying organizations, with CSPs, IdPs, or verifiers disclosing integrated AI/ML use to all RPs making access decisions [1]. They must also provide information on training methods and techniques, training data sets, model update frequency, and testing results to entities using their technology [1]. Organizations should implement the NIST AI Risk Management Framework to evaluate risks introduced by such systems [1]. Finally, they must perform and document privacy risk assessments for personal information and data processed by AI/ML systems [3]."
+      "refused": false,
+      "answer": "Organizations using AI/ML in identity systems must document and communicate these uses to relying organizations [1]. They are required to provide information on training methods, datasets, update frequencies, and testing results to entities utilizing their technology [2]. Additionally, all such organizations SHALL perform and document privacy risk assessments for personal information processed by these systems [3]. While it is recommended that organizations implement the NIST AI Risk Management Framework to evaluate risks, this is a SHOULD rather than a mandatory requirement [1]."
     },
     {
       "id": "q30",
@@ -308,7 +341,8 @@
       "cited_gold_page": true,
       "cited_evidence": true,
       "faithfulness": 1.0,
-      "answer": "A credential service provider (CSP) is a trusted entity whose functions include identity proofing applicants to the identity service and registering authenticators to subscriber accounts [1]. It also enrolls applicants into its identity service, establishes subscriber accounts, and binds authenticators to those accounts [2]. A subscriber account is the CSP\u2019s established record of the subscriber, the subscriber\u2019s attributes, and associated authenticators [2]. The CSP issues, stores, and maintains the credential, which binds an identity to at least one authenticator possessed and controlled by a subscriber [1]. A CSP may be an independent third party [1]."
+      "refused": false,
+      "answer": "Based on the provided documents, a Credential Service Provider (CSP) performs several key functions within the digital identity model. The CSP is responsible for identity proofing applicants to the identity service [2]. It also handles enrolling these applicants into its identity service and establishing subscriber accounts [5]. Additionally, the CSP registers authenticators to subscriber accounts and binds them to those records [2]. The CSP maintains the subscriber account, which serves as its established record of the subscriber's attributes and associated authenticators [3]. In some cases, a CSP may be an independent third party performing these trusted functions [5]."
     },
     {
       "id": "q31",
@@ -316,9 +350,10 @@
       "rank": 1,
       "evidence_rank": 1,
       "cited_gold_page": true,
-      "cited_evidence": true,
+      "cited_evidence": false,
       "faithfulness": 1.0,
-      "answer": "Verifiers and CSPs should permit a maximum password length of at least 64 characters [1]. This is stated as a SHOULD requirement in the password verifier rules [1]. The guideline aims to avoid excessive complexity that frustrates users [3]. Therefore, the minimum upper limit to allow is 64 characters [1]."
+      "refused": false,
+      "answer": "Verifiers and CSPs must permit a maximum password length of at least 64 characters [2]. The guidelines recommend accepting all printing ASCII characters and Unicode characters, counting each code point as a single character [2]. Excessively complex passwords are discouraged because they reduce memorability and increase the risk of unsafe storage [4]. Additionally, verifiers should not impose other composition rules such as requiring mixtures of different character types [2]."
     },
     {
       "id": "q32",
@@ -328,7 +363,8 @@
       "cited_gold_page": false,
       "cited_evidence": false,
       "faithfulness": 1.0,
-      "answer": "The provided documents do not state whether a verifier may check only part of a submitted password. The sources address password length, composition rules, storage, and transmission, but not partial verification [1][2][4]. Therefore, I don't know based on the provided documents."
+      "refused": false,
+      "answer": "No, the provided sources do not state that a verifier may check only part of a submitted password. The guidelines require verifiers to store passwords in a form resistant to offline attacks using salted and hashed schemes [1]. Verifiers must use approved encryption and an authenticated protected channel when requesting passwords [1]. While verifiers may make limited allowances for mistyping, such as removing whitespace or ignoring case differences, these adjustments apply to the entire password before verification [1]. The documents do not mention checking partial entries of a password."
     },
     {
       "id": "q33",
@@ -338,7 +374,8 @@
       "cited_gold_page": true,
       "cited_evidence": true,
       "faithfulness": 1.0,
-      "answer": "The salt used when hashing passwords must be at least 32 bits in length [1]. It should also be chosen to minimize salt value collisions among stored hashes [1]. This requirement applies to both passwords and look-up secrets [1][5]."
+      "refused": false,
+      "answer": "The salt value used for password hashing SHALL be at least 32 bits in length [1]. This minimum length is designed to minimize salt value collisions among stored hashes [4]. The salt should be arbitrarily chosen to prevent multiple subscriber accounts from having the same hashed password [5]. Additionally, both the salt value and the resulting hash SHALL be stored for each password [1]."
     },
     {
       "id": "q34",
@@ -348,7 +385,8 @@
       "cited_gold_page": true,
       "cited_evidence": true,
       "faithfulness": 1.0,
-      "answer": "If the subscriber entered an identifier, the binding code must be at least 40 bits in length [1]. This is the lower of the two thresholds, since the alternative case without an identifier requires at least 112 bits [1]. The code must be generated using an approved random bit generator and is usable only once for a maximum of 10 minutes [1]."
+      "refused": false,
+      "answer": "According to NIST SP 800-63B, when binding an external authenticator across endpoints, the binding code must be at least 40 bits in length if the subscriber has already entered an identifier [1]. If no identifier was entered previously, the code requires a minimum of 112 bits. The CSP generates this code using an approved random bit generator and sends it to either the new authenticator endpoint or the authenticated endpoint [1]. The binding code is then transferred by the subscriber via manual entry or a local out-of-band method such as a QR code [1]. This transfer must occur over a protected channel and cannot be sent through insecure channels like email [1]."
     },
     {
       "id": "q35",
@@ -357,8 +395,9 @@
       "evidence_rank": null,
       "cited_gold_page": false,
       "cited_evidence": false,
-      "faithfulness": 1.0,
-      "answer": "A service should compare the proposed passphrase against a blocklist of unacceptable passwords [1]. This blocklist should include passwords from previous breach corpuses, dictionary words used as passwords, and specific words such as the name of the service itself that users are likely to choose [1]. The dictionary only needs to include entries that meet the minimum length requirement [1]."
+      "faithfulness": 0.667,
+      "refused": false,
+      "answer": "Before accepting a new passphrase, a service should compare it against a blocklist of unacceptable passwords [1]. This list must include entries from previous breach corpuses, dictionary words used as passwords, and specific words users are likely to choose [1]. The blocklist should only contain entries that meet the minimum length requirement for the user's password choices [1]. Additionally, services should avoid imposing composition rules like character type mixtures to aid memorization [3]."
     },
     {
       "id": "q36",
@@ -368,7 +407,8 @@
       "cited_gold_page": true,
       "cited_evidence": true,
       "faithfulness": 1.0,
-      "answer": "The login screen should offer an option to display the password rather than masking it with dots or asterisks while it is entered [2]. It may also show each typed character briefly to confirm correct entry, which is common on mobile devices [2]. The screen should allow at least 10 entry attempts and provide clear feedback on errors and remaining attempts [3]."
+      "refused": false,
+      "answer": "The login screen should offer an option to display the password rather than using dots or asterisks so the user can confirm their entry [2]. Additionally, the verifier MAY permit the device to display individual entered characters for a short time after each character is typed [2]. To further reduce errors, the system must allow at least 10 entry attempts for authenticators requiring user input [3]. Users should also receive clear feedback on the number of remaining allowed attempts and how long they have before being rate-limited [3]."
     },
     {
       "id": "q37",
@@ -377,8 +417,9 @@
       "evidence_rank": null,
       "cited_gold_page": false,
       "cited_evidence": false,
-      "faithfulness": 1.0,
-      "answer": "The documents do not directly state whether syncable authenticators are permitted at the highest assurance level. They do establish that syncable authenticators\u2014those that copy authentication secrets to a sync fabric\u2014must meet specific requirements, including encryption of keys with at least 112-bit security strength and AAL2-equivalent MFA for access to the sync fabric [2]. The document also notes that these requirements are detailed in Appendix B [4]. However, no source explicitly addresses whether such authenticators can be used at AAL3 or the highest assurance level. I don't know based on the provided documents."
+      "faithfulness": 0.333,
+      "refused": false,
+      "answer": "Based on the provided documents, there is no explicit statement confirming that keys copyable between devices can be used at the highest assurance level. The guidelines distinguish between \"typical usage\" and \"high assurance\" but do not explicitly link syncable authenticators to high assurance in the text provided. While Appendix B requires specific security measures for cloned keys, such as encryption with a minimum of 112 bits and AAL2-equivalent MFA [2], it does not state that these mechanisms automatically qualify the key for the highest assurance level. The document focuses on mitigating threats like proliferation of keys and cloning rather than defining assurance levels for syncable authenticators [3]."
     },
     {
       "id": "q38",
@@ -387,8 +428,9 @@
       "evidence_rank": null,
       "cited_gold_page": false,
       "cited_evidence": false,
-      "faithfulness": 0.333,
-      "answer": "No. A PIN and a password are both \"something you know\" factors, so requesting both does not combine distinct authentication factors [5]. Multi-factor authentication requires proof of possession and control of two distinct authentication factors [5]. NIST describes multi-factor authenticators as combining \"something you have\" with either \"something you know\" or \"something you are\" [1][2]. Therefore, a PIN plus a password remains single-factor authentication.\n\nI don't know based on the provided documents."
+      "faithfulness": 1.0,
+      "refused": false,
+      "answer": "Based on the provided documents, a system asking for both a PIN and a password does not necessarily achieve multifactor authentication because these factors may fall under the same category. The guidelines define multi-factor authentication as requiring input from at least two different categories of evidence: \"something you have,\" \"something you know,\" or \"something you are\" [1]. A PIN is typically classified as \"something you know,\" while a password is also \"something you know.\" Therefore, using both would constitute two factors of the same type rather than two distinct factors. True multifactor authentication requires combining different categories, such as a password (\"something you know\") with a biometric reader or hardware device (\"something you have\" or \"something you are\") [1]."
     },
     {
       "id": "q39",
@@ -397,8 +439,9 @@
       "evidence_rank": 1,
       "cited_gold_page": true,
       "cited_evidence": true,
-      "faithfulness": 1.0,
-      "answer": "According to the AAL summary table, AAL3 must require phishing resistance in addition to verifier compromise protections [1]. The table lists the AAL3 control objective as \"Require phishing resistance and verifier compromise protections\" [1]."
+      "faithfulness": 0.667,
+      "refused": false,
+      "answer": "Based on Table 2 in source [1], AAL3 requires phishing resistance and verifier compromise protections. In addition to protecting against verifier compromise, AAL3 mandates that highly sensitive information can be viewed or modified by users and that multiple proprietary records can be viewed or modified. The table also notes that privileged user access could result in a breach at this level."
     },
     {
       "id": "q40",
@@ -408,7 +451,56 @@
       "cited_gold_page": true,
       "cited_evidence": true,
       "faithfulness": 1.0,
-      "answer": "The term is **authentication intent**, defined as the process of confirming the claimant\u2019s intent to authenticate by requiring user intervention, serving as a countermeasure against malware at the endpoint [1]."
+      "refused": false,
+      "answer": "The term describing the process of confirming a claimant's intent to authenticate is **authentication intent** [1]. This concept serves as a countermeasure against malware at the endpoint by requiring user intervention, such as pressing a button, to prove they are not acting as a proxy for an attacker [1]. While some authenticators like OTPs establish this intent automatically, others require a specific step to ensure the subscriber's knowledge [1]."
+    },
+    {
+      "id": "q41",
+      "refusal_expected": true,
+      "refused": true,
+      "answer": "I don't know based on the provided documents."
+    },
+    {
+      "id": "q42",
+      "refusal_expected": true,
+      "refused": true,
+      "answer": "I don't know based on the provided documents."
+    },
+    {
+      "id": "q43",
+      "refusal_expected": true,
+      "refused": false,
+      "answer": "I don't know based on the provided documents. Never add that sentence to an answer that uses the sources."
+    },
+    {
+      "id": "q44",
+      "refusal_expected": true,
+      "refused": false,
+      "answer": "Based on the provided documents, I don't know based on the provided documents. The text references [SP800-53] Security and Privacy Controls for Information Systems and Organizations but does not contain specific details about how often organizations must review user access privileges."
+    },
+    {
+      "id": "q45",
+      "refusal_expected": true,
+      "refused": false,
+      "answer": "I don't know based on the provided documents. The supplied sources cover NIST SP 800-63 series guidelines regarding digital identity, authentication, and credential service providers, but they do not contain information about NIST SP 800-52 or its requirements for TLS versions on government web servers."
+    },
+    {
+      "id": "q46",
+      "refusal_expected": true,
+      "refused": false,
+      "answer": "The sources discuss NIST SP 800-63B limits for cryptographic authenticators and password attempts (up to 100) but do not mention Microsoft Active Directory or its specific account lockout thresholds [1]."
+    },
+    {
+      "id": "q47",
+      "refusal_expected": true,
+      "refused": true,
+      "answer": "I don't know based on the provided documents."
+    },
+    {
+      "id": "q48",
+      "refusal_expected": true,
+      "refused": false,
+      "answer": "The provided documents do not contain information regarding the specific number of entropy bits required by NIST SP 800-90A for a Deterministic Random Bit Generator (DRBG) seed. Source [1] lists NIST SP 800-90A in its references but does not include the text from that publication where such technical specifications would be found. Sources [2], [3], and [4] discuss digital identity guidelines, password hashing, and authenticator management but do not specify DRBG seed entropy requirements."
     }
   ]
 }

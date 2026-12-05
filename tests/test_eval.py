@@ -8,6 +8,7 @@ import psycopg
 import pytest
 
 import ragchat.eval.run_eval as run_eval_module
+from ragchat.answer import REFUSAL
 from ragchat.eval.run_eval import (
     INGEST_HINT,
     JUDGE_SYSTEM,
@@ -671,3 +672,125 @@ def test_main_exits_with_a_hint_when_the_database_is_unreachable(
     assert "Traceback" not in err
     assert not (tmp_path / "eval/report.json").exists()
     assert not (tmp_path / "eval/report.md").exists()
+
+
+# --- refusal metrics -----------------------------------------------------------
+
+def _refusal_item(identifier="q41", question="What is the capital of France?"):
+    return {"id": identifier, "question": question,
+            "expect_refusal": True, "category": "unanswerable"}
+
+
+def test_validator_accepts_a_well_formed_refusal_item(tmp_path):
+    golden = _write_golden(tmp_path, [_refusal_item()])
+    empty_corpus = tmp_path / "corpus"
+    empty_corpus.mkdir()
+
+    assert validate_golden(golden, empty_corpus, expected_items=1) == []
+
+
+def test_validator_rejects_a_refusal_item_with_page_or_phrase(tmp_path):
+    item = _refusal_item()
+    item["page"] = 2
+    item["evidence_phrase"] = "authentication"
+    golden = _write_golden(tmp_path, [item])
+    empty_corpus = tmp_path / "corpus"
+    empty_corpus.mkdir()
+
+    problems = validate_golden(golden, empty_corpus, expected_items=1)
+
+    assert problems == ["q41: refusal item must not have field(s): page, evidence_phrase"]
+
+
+def test_run_eval_counts_a_correct_refusal(tmp_path):
+    golden = _write_golden(tmp_path, [_item("q1"), _refusal_item()])
+    store = _FakeStore([
+        [_hit("corpus/a.pdf", 2)],
+        [_hit("corpus/a.pdf", 9, text="unrelated", score=0.4)],
+    ])
+    client = _FakeClient(answers=["Answer [1].", REFUSAL],
+                         judges=["SCORE 3 supported"])
+
+    results = run_eval(golden, store, _FakeEmbedder(), client, "m", k=5)
+
+    assert results["n"] == 2
+    assert results["n_answerable"] == 1
+    assert results["n_refusal"] == 1
+    assert results["refusal_accuracy"] == 1.0
+    assert results["false_refusal_rate"] == 0.0
+    assert results["hit_at_k"] == 1.0
+    assert results["mrr"] == 1.0
+    assert results["faithfulness"] == 1.0
+    refusal_row = results["per_question"][1]
+    assert refusal_row["refusal_expected"] is True
+    assert refusal_row["refused"] is True
+
+
+def test_run_eval_counts_a_false_refusal(tmp_path):
+    golden = _write_golden(tmp_path, [_item("q1")])
+    client = _FakeClient(answers=[REFUSAL], judges=["SCORE 0 refused"])
+
+    results = run_eval(golden, _FakeStore([_hit("corpus/a.pdf", 2)]),
+                       _FakeEmbedder(), client, "m", k=5)
+
+    assert results["false_refusal_rate"] == 1.0
+    assert results["refusal_accuracy"] is None
+    assert results["per_question"][0]["refused"] is True
+
+
+def test_run_eval_counts_a_confident_answer_to_an_unanswerable_question_as_a_miss(tmp_path):
+    golden = _write_golden(tmp_path, [_refusal_item()])
+    client = _FakeClient(answers=["Paris is the capital [1]."])
+
+    results = run_eval(golden, _FakeStore([_hit("corpus/a.pdf", 2)]),
+                       _FakeEmbedder(), client, "m", k=5)
+
+    assert results["refusal_accuracy"] == 0.0
+    assert results["n_answerable"] == 0
+    assert results["hit_at_k"] == 0.0
+    assert results["faithfulness"] is None
+    # Refusal items skip the judge entirely: the default judge queue is untouched.
+    assert client.judges == ["SCORE 3 every claim is supported"]
+
+
+def test_run_eval_refusal_items_leave_existing_metrics_unchanged(tmp_path):
+    answerable = [_item("q1"), _item("q2")]
+    batches = [
+        [_hit("corpus/a.pdf", 2)],
+        [_hit("corpus/a.pdf", 9, text="unrelated", score=0.4)],
+    ]
+    base_client = _FakeClient(answers=["Answer [1].", "Answer [1]."],
+                              judges=["SCORE 3 supported", "SCORE 3 supported"])
+    base = run_eval(_write_golden(tmp_path, answerable, "base.jsonl"),
+                    _FakeStore(batches), _FakeEmbedder(), base_client, "m", k=5)
+
+    mixed_client = _FakeClient(answers=["Answer [1].", "Answer [1].", REFUSAL],
+                               judges=["SCORE 3 supported", "SCORE 3 supported"])
+    mixed = run_eval(
+        _write_golden(tmp_path, answerable + [_refusal_item()], "mixed.jsonl"),
+        _FakeStore(batches + [[_hit("corpus/a.pdf", 9, text="unrelated")]]),
+        _FakeEmbedder(), mixed_client, "m", k=5,
+    )
+
+    for metric in ("hit_at_k", "mrr", "grounding_rate", "evidence_hit_at_k",
+                   "evidence_mrr", "evidence_grounding_rate", "faithfulness"):
+        assert mixed[metric] == base[metric], metric
+
+
+def test_render_markdown_shows_refusal_metrics_and_rows(tmp_path):
+    golden = _write_golden(tmp_path, [_item("q1"), _refusal_item()])
+    store = _FakeStore([
+        [_hit("corpus/a.pdf", 2)],
+        [_hit("corpus/a.pdf", 9, text="unrelated", score=0.4)],
+    ])
+    client = _FakeClient(answers=["Answer [1].", REFUSAL],
+                         judges=["SCORE 3 supported"])
+    results = run_eval(golden, store, _FakeEmbedder(), client, "m", k=5)
+
+    markdown = render_markdown(results, "m", {"a.pdf": 1})
+
+    assert "| Refusal accuracy | **100.0%** |" in markdown
+    assert "| False refusal rate | **0.0%** |" in markdown
+    assert "2 (1 answerable + 1 unanswerable)" in markdown
+    assert "| refused |" in markdown
+    assert "| q41 | - | - | - | - | - | - | - | yes |" in markdown
