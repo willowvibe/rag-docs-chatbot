@@ -19,7 +19,7 @@ them down to the top-k passages used for the answer.
 
 Built and maintained by [WillowVibe](https://www.willowvibe.com). Need cited answers over your own documents? See our [AI on your data pilot](https://www.willowvibe.com/services/ai-on-your-data).
 
-**Status:** pre-release. What works today: PDF, Markdown and HTML ingestion; local BGE
+**Status:** pre-release. What works today: PDF, Markdown, plain-text and HTML ingestion; local BGE
 embeddings; pgvector storage and cosine search; LLM answers via Ollama Cloud, OpenRouter,
 or Anthropic (configurable model) grounded in retrieved passages with `[n]` citations and
 an explicit refusal; a rate-limited FastAPI service and web UI; a 40-question eval harness;
@@ -230,7 +230,7 @@ eval is reproducible from a fresh clone:
   and Lifecycle Management*
 - `nist-sp-800-63-4.pdf` — NIST SP 800-63-4, *Digital Identity Guidelines*
 
-Licensing is documented in `corpus/LICENSE.corpus.txt`; the files' SHA-256 hashes are
+Licensing is documented in `corpus/LICENSE.corpus`; the files' SHA-256 hashes are
 recorded in `corpus/SHA256SUMS` and checked by `make verify-corpus`.
 
 ## Layout
@@ -249,7 +249,7 @@ tests/         pytest suite
 ## Licence
 
 MIT — see `LICENSE`. The corpus documents are U.S. Government works in the public domain
-(see `corpus/LICENSE.corpus.txt`).
+(see `corpus/LICENSE.corpus`).
 
 ## About
 

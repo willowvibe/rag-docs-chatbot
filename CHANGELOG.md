@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- Plain-text (`.txt`) ingestion, including form-feed page numbering and UTF-8 validation.
+
 ## [1.1.0] — 2026-11-18
 
 The public demo now runs on a free open model, has a redesigned interface, and enforces a

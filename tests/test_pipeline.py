@@ -11,7 +11,7 @@ def test_discovery_is_sorted_and_filters_by_extension(tmp_path):
     for name in ("b.md", "a.pdf", "c.txt", "d.html"):
         (tmp_path / name).write_text("x", encoding="utf-8")
     found = discover_documents(tmp_path)
-    assert [p.name for p in found] == ["a.pdf", "b.md", "d.html"]
+    assert [p.name for p in found] == ["a.pdf", "b.md", "c.txt", "d.html"]
 
 
 def test_discovery_accepts_a_single_file(tmp_path):
