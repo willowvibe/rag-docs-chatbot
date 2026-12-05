@@ -27,10 +27,9 @@ def test_discovery_ignores_manifest_json(tmp_path):
     assert [p.name for p in discover_documents(tmp_path)] == ["a.pdf"]
 
 
-def test_bundled_corpus_discovers_the_pdfs_and_license_text():
+def test_bundled_corpus_discovers_exactly_the_two_documents():
     corpus = Path(__file__).resolve().parent.parent / "corpus"
     assert [p.name for p in discover_documents(corpus)] == [
-        "LICENSE.corpus.txt",
         "nist-sp-800-63-4.pdf",
         "nist-sp-800-63b.pdf",
     ]

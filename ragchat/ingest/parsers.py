@@ -85,6 +85,7 @@ _PARSERS = {
     ".html": _parse_html,
     ".htm": _parse_html,
 }
+SUPPORTED_EXTENSIONS = frozenset(_PARSERS)
 
 
 def parse_document(path: Path, doc_id: str) -> list[Page]:
