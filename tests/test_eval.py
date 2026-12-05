@@ -8,6 +8,7 @@ import psycopg
 import pytest
 
 import ragchat.eval.run_eval as run_eval_module
+from ragchat.answer import REFUSAL
 from ragchat.eval.run_eval import (
     INGEST_HINT,
     JUDGE_SYSTEM,
@@ -45,6 +46,12 @@ def _item(identifier="q1", question="How long?", file="corpus/a.pdf", page=2,
           phrase="eight characters"):
     return {"id": identifier, "question": question, "file": file,
             "page": page, "evidence_phrase": phrase}
+
+
+def _refusal_item(identifier="q41", question="What is the capital of Australia?",
+                  category="unanswerable"):
+    return {"id": identifier, "question": question,
+            "expect_refusal": True, "category": category}
 
 
 def _hit(file="corpus/a.pdf", page=2, text="eight characters", score=0.9):
@@ -136,6 +143,43 @@ def test_validator_flags_an_unrepresented_corpus_pdf(tmp_path):
     problems = validate_golden(golden, corpus, expected_items=1)
 
     assert problems == ["corpus file not represented in golden set: b.pdf"]
+
+
+def test_validator_accepts_a_well_formed_refusal_item(tmp_path):
+    golden = _write_golden(tmp_path, [_fixture_item("q1"), _refusal_item("q41")])
+
+    problems = validate_golden(
+        golden, FIXTURES, expected_items=2, expected_answerable=1, expected_unanswerable=1
+    )
+
+    assert problems == []
+
+
+@pytest.mark.parametrize("forbidden_field,value", [
+    ("file", "sample.pdf"),
+    ("page", 2),
+    ("evidence_phrase", "authentication"),
+])
+def test_validator_rejects_refusal_item_with_source_fields(tmp_path, forbidden_field, value):
+    item = _refusal_item("q41")
+    item[forbidden_field] = value
+    golden = _write_golden(tmp_path, [item])
+    empty_corpus = tmp_path / "corpus"
+    empty_corpus.mkdir()
+
+    problems = validate_golden(golden, empty_corpus, expected_items=1)
+
+    assert problems == [f"q41: refusal item must not include {forbidden_field}"]
+
+
+def test_validator_rejects_refusal_item_with_wrong_category(tmp_path):
+    golden = _write_golden(tmp_path, [_refusal_item("q41", category="off-topic")])
+    empty_corpus = tmp_path / "corpus"
+    empty_corpus.mkdir()
+
+    problems = validate_golden(golden, empty_corpus, expected_items=1)
+
+    assert problems == ["q41: refusal item category must be 'unanswerable'"]
 
 
 # --- fakes ---------------------------------------------------------------------
@@ -446,6 +490,133 @@ def test_run_eval_excludes_unparsed_judge_scores(tmp_path):
     assert results["per_question"][1]["faithfulness"] is None
 
 
+def test_run_eval_refusal_accuracy_and_denominator_isolation(tmp_path):
+    golden = _write_golden(
+        tmp_path,
+        [_item("q1"), _item("q2"), _refusal_item("q41"), _refusal_item("q42")],
+    )
+    store = _FakeStore([
+        [_hit("corpus/a.pdf", 2)],
+        [_hit("corpus/a.pdf", 9, text="unrelated", score=0.4)],
+        [_hit("corpus/a.pdf", 3, text="unrelated", score=0.3)],
+        [_hit("corpus/a.pdf", 4, text="unrelated", score=0.2)],
+    ])
+    client = _FakeClient(
+        answers=[
+            "Minimum is eight characters [1].",
+            "Answer [1].",
+            REFUSAL,
+            "I think it might be 5432.",
+        ],
+        judges=["SCORE 3 supported", "SCORE 3 supported"],
+    )
+
+    results = run_eval(golden, store, _FakeEmbedder(), client, "m", k=5)
+
+    assert results["n"] == 4
+    assert results["n_answerable"] == 2
+    assert results["n_unanswerable"] == 2
+    assert results["hit_at_k"] == 0.5
+    assert results["mrr"] == 0.5
+    assert results["grounding_rate"] == 0.5
+    assert results["evidence_hit_at_k"] == 0.5
+    assert results["evidence_mrr"] == 0.5
+    assert results["evidence_grounding_rate"] == 0.5
+    assert results["faithfulness"] == 1.0
+    assert results["judge_unparsed"] == 0
+    assert results["refusal_accuracy"] == 0.5
+    assert results["false_refusal_rate"] == 0.0
+    assert client.judges == []
+    assert results["per_question"][2]["expect_refusal"] is True
+    assert results["per_question"][2]["refused"] is True
+    assert results["per_question"][2]["hit"] is None
+    assert results["per_question"][2]["faithfulness"] is None
+    assert results["per_question"][3]["refused"] is False
+
+
+def test_run_eval_counts_refused_unanswerable_with_empty_hits(tmp_path):
+    golden = _write_golden(tmp_path, [_item("q1"), _refusal_item("q41")])
+    store = _FakeStore([
+        [_hit("corpus/a.pdf", 2)],
+        [],
+    ])
+    client = _FakeClient(
+        answers=["Answer [1]."],
+        judges=["SCORE 3 supported"],
+    )
+
+    results = run_eval(golden, store, _FakeEmbedder(), client, "m", k=5)
+
+    assert results["n_answerable"] == 1
+    assert results["n_unanswerable"] == 1
+    assert results["refusal_accuracy"] == 1.0
+    assert results["false_refusal_rate"] == 0.0
+    assert results["hit_at_k"] == 1.0
+    assert results["faithfulness"] == 1.0
+
+
+def test_run_eval_false_refusal_rate_tracks_refused_answerable_questions(tmp_path):
+    golden = _write_golden(tmp_path, [_item("q1"), _item("q2"), _refusal_item("q41")])
+    store = _FakeStore([
+        [_hit("corpus/a.pdf", 2)],
+        [_hit("corpus/a.pdf", 2)],
+        [_hit("corpus/a.pdf", 2)],
+    ])
+    client = _FakeClient(
+        answers=[REFUSAL, "Answer [1].", REFUSAL],
+        judges=["SCORE 0 refused", "SCORE 3 supported"],
+    )
+
+    results = run_eval(golden, store, _FakeEmbedder(), client, "m", k=5)
+
+    assert results["n_answerable"] == 2
+    assert results["n_unanswerable"] == 1
+    assert results["false_refusal_rate"] == 0.5
+    assert results["refusal_accuracy"] == 1.0
+    assert results["hit_at_k"] == 1.0
+    assert results["mrr"] == 1.0
+    assert results["grounding_rate"] == 0.5
+    assert results["faithfulness"] == 0.5
+    assert results["per_question"][0]["refused"] is True
+    assert results["per_question"][1]["refused"] is False
+
+
+def test_run_eval_handles_zero_denominators_for_refusal_metrics(tmp_path):
+    answerable_only = _write_golden(tmp_path, [_item("q1")], name="ans.jsonl")
+    ans_results = run_eval(
+        answerable_only,
+        _FakeStore([_hit("corpus/a.pdf", 2)]),
+        _FakeEmbedder(),
+        _FakeClient(),
+        "m",
+        k=5,
+    )
+    assert ans_results["refusal_accuracy"] is None
+    assert ans_results["false_refusal_rate"] == 0.0
+    ans_md = render_markdown(ans_results, "m", {"a.pdf": 1})
+    assert "| Refusal accuracy | **n/a** |" in ans_md
+
+    unanswerable_only = _write_golden(tmp_path, [_refusal_item("q41")], name="ref.jsonl")
+    ref_results = run_eval(
+        unanswerable_only,
+        _FakeStore([_hit("corpus/a.pdf", 9, text="unrelated", score=0.4)]),
+        _FakeEmbedder(),
+        _FakeClient(answers=[REFUSAL], judges=[]),
+        "m",
+        k=5,
+    )
+    assert ref_results["n_answerable"] == 0
+    assert ref_results["n_unanswerable"] == 1
+    assert ref_results["hit_at_k"] == 0.0
+    assert ref_results["mrr"] == 0.0
+    assert ref_results["grounding_rate"] == 0.0
+    assert ref_results["faithfulness"] is None
+    assert ref_results["refusal_accuracy"] == 1.0
+    assert ref_results["false_refusal_rate"] is None
+    ref_md = render_markdown(ref_results, "m", {"a.pdf": 1})
+    assert "| False refusal rate | **n/a** |" in ref_md
+
+
 # --- call pacing ---------------------------------------------------------------
 
 def test_run_eval_paces_consecutive_llm_calls(tmp_path, monkeypatch):
@@ -567,6 +738,26 @@ def test_render_markdown_surfaces_unparsed_judge_replies(tmp_path):
     assert "| q1 | yes | 1 | yes | - |" in markdown
 
 
+def test_render_markdown_includes_refusal_metrics_and_rows(tmp_path):
+    golden = _write_golden(tmp_path, [_item("q1"), _refusal_item("q41")])
+    store = _FakeStore([
+        [_hit("corpus/a.pdf", 2)],
+        [_hit("corpus/a.pdf", 9, text="unrelated", score=0.4)],
+    ])
+    client = _FakeClient(
+        answers=["Answer [1].", REFUSAL],
+        judges=["SCORE 3 supported"],
+    )
+    results = run_eval(golden, store, _FakeEmbedder(), client, "m", k=5)
+
+    markdown = render_markdown(results, "m", {"a.pdf": 1})
+
+    assert "| Refusal accuracy | **100.0%** |" in markdown
+    assert "| False refusal rate | **0.0%** |" in markdown
+    assert "questions: 2 (1 answerable, 1 unanswerable)" in markdown
+    assert "| q41 | - | - | - | - | - | - | - | yes | yes |" in markdown
+
+
 # --- preflight / main ----------------------------------------------------------
 
 class _PreflightStore:
@@ -671,3 +862,77 @@ def test_main_exits_with_a_hint_when_the_database_is_unreachable(
     assert "Traceback" not in err
     assert not (tmp_path / "eval/report.json").exists()
     assert not (tmp_path / "eval/report.md").exists()
+
+
+def test_main_runs_full_eval_and_writes_reports_with_refusal_metrics(
+    monkeypatch, tmp_path, capsys
+):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "eval").mkdir()
+    answerable = [
+        _item(
+            f"q{i:02d}",
+            file="corpus/a.pdf" if i % 2 else "corpus/b.pdf",
+            page=2,
+            phrase="eight characters",
+        )
+        for i in range(1, 41)
+    ]
+    unanswerable = [_refusal_item(f"q{i:02d}") for i in range(41, 49)]
+    _write_golden(tmp_path / "eval", answerable + unanswerable, name="golden.jsonl")
+
+    settings = SimpleNamespace(
+        llm_api_key="test-key",
+        llm_key_env="OPENROUTER_API_KEY",
+        database_url="x",
+        model="fake-model",
+        top_k=5,
+        rerank_enabled=False,
+        hybrid_enabled=False,
+    )
+    monkeypatch.setattr("ragchat.config.load_settings", lambda: settings)
+
+    class _MainStore(_FakeStore):
+        def count(self):
+            return 100
+
+        def count_for_file(self, name):
+            return 50
+
+    batches = [
+        [_hit("corpus/a.pdf" if i % 2 else "corpus/b.pdf", 2)]
+        for i in range(1, 41)
+    ] + [
+        [_hit("corpus/a.pdf", 9, text="unrelated", score=0.3)]
+        for _ in range(41, 49)
+    ]
+    answers = [REFUSAL] + ["Answer [1]."] * 39 + [REFUSAL] * 7 + ["Guessed answer."]
+    judges = ["SCORE 0 refused"] + ["SCORE 3 supported"] * 39
+    client = _FakeClient(answers=answers, judges=judges)
+
+    monkeypatch.setattr("ragchat.eval.run_eval.Store", lambda url: _MainStore(batches))
+    monkeypatch.setattr("ragchat.eval.run_eval.Embedder", _FakeEmbedder)
+    monkeypatch.setattr("ragchat.llm.make_client", lambda s: client)
+
+    assert main(["run_eval"]) == 0
+
+    report_json = json.loads((tmp_path / "eval/report.json").read_text(encoding="utf-8"))
+    report_md = (tmp_path / "eval/report.md").read_text(encoding="utf-8")
+    stdout_summary = json.loads(capsys.readouterr().out)
+
+    assert report_json["n"] == 48
+    assert report_json["n_answerable"] == 40
+    assert report_json["n_unanswerable"] == 8
+    assert report_json["hit_at_k"] == 1.0
+    assert report_json["refusal_accuracy"] == 0.875
+    assert report_json["false_refusal_rate"] == 0.025
+    assert report_json["faithfulness"] == round(39 / 40, 3)
+    assert len(report_json["per_question"]) == 48
+    assert stdout_summary["refusal_accuracy"] == 0.875
+    assert stdout_summary["false_refusal_rate"] == 0.025
+    assert client.answers == []
+    assert client.judges == []
+    assert "questions: 48 (40 answerable, 8 unanswerable)" in report_md
+    assert "| Refusal accuracy | **87.5%** |" in report_md
+    assert "| False refusal rate | **2.5%** |" in report_md
+    assert "| q48 | - | - | - | - | - | - | - | yes | no |" in report_md

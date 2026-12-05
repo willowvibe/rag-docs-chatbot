@@ -21,9 +21,9 @@ Built and maintained by [WillowVibe](https://www.willowvibe.com). Need cited ans
 
 **Status:** pre-release. What works today: PDF, Markdown and HTML ingestion; local BGE
 embeddings; pgvector storage and cosine search; LLM answers via Ollama Cloud, OpenRouter,
-or Anthropic (configurable model) grounded in retrieved passages with `[n]` citations and
-an explicit refusal; a rate-limited FastAPI service and web UI; a 40-question eval harness;
-a Docker quickstart; and CI. The public demo runs on the free open model
+Cohere, or Anthropic (configurable model) grounded in retrieved passages with `[n]` citations and
+an explicit refusal; a rate-limited FastAPI service and web UI; a 48-question eval harness
+(40 answerable, 8 unanswerable); a Docker quickstart; and CI. The public demo runs on the free open model
 `inclusionai/ling-3.2-flash` via OpenRouter (answers can take a few seconds; free providers
 may log prompts), with `nvidia/nemotron-3.5-super-vl:free` and then `glm-5.3-flash` on
 Ollama Cloud as fallbacks. If the primary model call fails, the API walks an ordered
@@ -33,37 +33,38 @@ default provider stays Ollama Cloud for self-hosters.
 ## Results
 
 The numbers below come from one recorded run of `make eval` ([eval/report.md](eval/report.md))
-on the 40-question golden set with the live demo's configuration (vector retrieval, no
-reranker, the free `inclusionai/ling-3.2-flash:free` via OpenRouter, k = 5). The earlier
-primary, `glm-5.3-flash` on Ollama Cloud, scored the same on every metric below except
-faithfulness (0.97 vs 0.967):
+on the 48-question golden set (40 answerable, 8 unanswerable; vector retrieval, no
+reranker, k = 5) using `command-a-03-2025` via Cohere (`EVAL_MIN_INTERVAL_SECONDS=3.2`).
+An earlier 40-question baseline with the live demo's `inclusionai/ling-3.2-flash:free`
+via OpenRouter scored 87.5% evidence hit@5, 0.713 evidence MRR, 87.5% citation contains
+evidence, and 0.97 faithfulness:
 
-| Metric | Value |
-|---|---|
-| Evidence hit@5 | 87.5% |
-| Evidence MRR | 0.713 |
-| Citation contains the evidence | 87.5% |
-| Faithfulness (LLM judge) | 0.97 |
+| Metric | Value | Basis |
+|---|---|---|
+| Evidence hit@5 | **87.5%** | 40 answerable questions |
+| Evidence MRR | **0.713** | 40 answerable questions |
+| Citation contains the evidence | **82.5%** | 40 answerable questions |
+| Retrieval hit@5 (strict: exact gold page) | **90.0%** | 40 answerable questions |
+| Faithfulness (LLM judge) | **1.00** | 40 answerable questions |
+| Refusal accuracy | **100.0%** | 8 unanswerable questions refused |
+| False refusal rate | **2.5%** | 1/40 answerable questions refused (`q32`) |
 
-For free OpenRouter models run `LLM_PROVIDER=openrouter EVAL_MIN_INTERVAL_SECONDS=3.2 make eval` (≈19 calls/min).
+For free OpenRouter models run `LLM_PROVIDER=openrouter EVAL_MIN_INTERVAL_SECONDS=3.2 make eval` (≈19 calls/min). For Cohere Trial keys (20 RPM, 1,000 calls/month) run `LLM_PROVIDER=cohere EVAL_MIN_INTERVAL_SECONDS=3.2 make eval`.
 
 With hybrid search plus the MiniLM reranker (on in Docker Compose), evidence hit@5 rises to
 92.5% and MRR to 0.805 (measured separately, see the hybrid/rerank paragraph below).
 
 **Caveats:**
 
-- Faithfulness is judged by the same model that answers, so it is self-assessed.
-- The judge marked two answers (q03, q38) as partly unsupported (0.33 each); that is the
-  whole gap below 1.0. Under the earlier `glm-5.3-flash` judge the gap came instead from one
-  correct refusal (q37) scored 0.0, so treat the score as indicative, not precise.
-- Five questions (q25, q32, q35, q37, q38) miss retrieval entirely, mostly
-  everyday-wording paraphrases — the main known weakness.
+- Faithfulness is judged by the same model that answers (`command-a-03-2025`), so it is self-assessed (and scored `q32`'s refusal on missed retrieval as 1.00).
+- Five answerable questions (`q25`, `q32`, `q35`, `q37`, `q38`) miss the exact `evidence_phrase` in top-5 retrieval, mostly everyday-wording paraphrases — the main known weakness. (`q32` missed retrieval completely and was refused, yielding the 2.5% false refusal rate.)
 
 ## Quick start
 
 Requires Docker and Python 3.12. Answering needs an `OLLAMA_API_KEY` (Ollama Cloud), an
-`OPENROUTER_API_KEY` with `LLM_PROVIDER=openrouter`, or an `ANTHROPIC_API_KEY` with
-`LLM_PROVIDER=anthropic`. Ingestion, retrieval and the tests work without a key.
+`OPENROUTER_API_KEY` with `LLM_PROVIDER=openrouter`, a `COHERE_API_KEY` with
+`LLM_PROVIDER=cohere`, or an `ANTHROPIC_API_KEY` with `LLM_PROVIDER=anthropic`. Ingestion,
+retrieval and the tests work without a key.
 
 ```bash
 python3 -m venv .venv
@@ -93,14 +94,15 @@ with `RAG_DB_PORT=5435 make up` and point `DATABASE_URL` at the same port.
 |---|---|
 | `DATABASE_URL` | `postgresql://rag:rag@localhost:5433/rag` |
 | `RAG_DB_PORT` | `5433` |
-| `LLM_PROVIDER` | `ollama` (or `openrouter`, `anthropic`) |
+| `LLM_PROVIDER` | `ollama` (or `openrouter`, `cohere`, `anthropic`) |
 | `OLLAMA_API_KEY` | empty |
 | `OLLAMA_HOST` | `https://ollama.com` |
 | `ANTHROPIC_API_KEY` | empty (only with `LLM_PROVIDER=anthropic`) |
 | `OPENROUTER_API_KEY` | empty (required for `LLM_PROVIDER=openrouter`; also enables OpenRouter fallbacks) |
-| `RAG_MODEL` | `glm-5.3-flash` (openrouter: `inclusionai/ling-3.2-flash:free`; anthropic: `claude-sonnet-5-5`) |
-| `RAG_CHEAP_MODEL` | `glm-5.3-flash` (openrouter: `inclusionai/ling-3.2-flash:free`; anthropic: `claude-haiku-5-5`) |
-| `RAG_FALLBACK_MODELS` | ollama: `ollama:deepseek-v4.1-flash:1017,openrouter:inclusionai/ling-3.2-flash:free,openrouter:nvidia/nemotron-3.5-super-vl:free` (openrouter: `openrouter:nvidia/nemotron-3.5-super-vl:free,ollama:glm-5.3-flash`; anthropic: none) |
+| `COHERE_API_KEY` | empty (required for `LLM_PROVIDER=cohere`) |
+| `RAG_MODEL` | `glm-5.3-flash` (openrouter: `inclusionai/ling-3.2-flash:free`; cohere: `command-a-03-2025`; anthropic: `claude-sonnet-5-5`) |
+| `RAG_CHEAP_MODEL` | `glm-5.3-flash` (openrouter: `inclusionai/ling-3.2-flash:free`; cohere: `command-a-03-2025`; anthropic: `claude-haiku-5-5`) |
+| `RAG_FALLBACK_MODELS` | ollama: `ollama:deepseek-v4.1-flash:1017,openrouter:inclusionai/ling-3.2-flash:free,openrouter:nvidia/nemotron-3.5-super-vl:free` (openrouter: `openrouter:nvidia/nemotron-3.5-super-vl:free,ollama:glm-5.3-flash`; cohere / anthropic: none) |
 | `RAG_FALLBACK_MODEL` | **legacy**: a single model for the active provider; use `RAG_FALLBACK_MODELS` instead |
 | `RAG_THINK` | `0` (off; Ollama thinking mode is off because reasoning tokens count against the answer budget and caused empty answers) |
 | `RAG_TOP_K` | `5` |

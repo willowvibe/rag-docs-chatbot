@@ -8,7 +8,9 @@ from pathlib import Path
 
 from ragchat.ingest.parsers import parse_document
 
-EXPECTED_ITEMS = 40
+EXPECTED_ANSWERABLE = 40
+EXPECTED_UNANSWERABLE = 8
+EXPECTED_ITEMS = EXPECTED_ANSWERABLE + EXPECTED_UNANSWERABLE
 
 _REQUIRED_FIELDS = ("id", "question", "file", "page", "evidence_phrase")
 _EXPECTED_TYPES: dict[str, type] = {
@@ -20,6 +22,27 @@ _EXPECTED_TYPES: dict[str, type] = {
 }
 _TYPE_NAMES = {"id": "a string", "question": "a string", "file": "a string",
                "page": "an integer", "evidence_phrase": "a string"}
+
+_REFUSAL_REQUIRED_FIELDS = ("id", "question", "expect_refusal", "category")
+_REFUSAL_FORBIDDEN_FIELDS = ("file", "page", "evidence_phrase")
+_REFUSAL_EXPECTED_TYPES: dict[str, type] = {
+    "id": str,
+    "question": str,
+    "expect_refusal": bool,
+    "category": str,
+}
+_REFUSAL_TYPE_NAMES = {
+    "id": "a string",
+    "question": "a string",
+    "expect_refusal": "a boolean",
+    "category": "a string",
+}
+_REFUSAL_CATEGORY = "unanswerable"
+
+
+def is_refusal_item(item: dict) -> bool:
+    """Return True when a golden item is marked as expecting a refusal."""
+    return item.get("expect_refusal") is True
 
 
 def load_golden(golden_path: Path) -> list[dict]:
@@ -36,6 +59,27 @@ def _type_ok(value, expected: type) -> bool:
     if expected is int:
         return isinstance(value, int) and not isinstance(value, bool)
     return isinstance(value, expected)
+
+
+def _validate_item_fields(
+    item: dict,
+    label: str,
+    required_fields: tuple[str, ...],
+    expected_types: dict[str, type],
+    type_names: dict[str, str],
+) -> str | None:
+    missing = [field for field in required_fields if field not in item]
+    if missing:
+        return f"{label}: missing required field(s): {', '.join(missing)}"
+    bad = [
+        field
+        for field, expected in expected_types.items()
+        if not _type_ok(item[field], expected)
+    ]
+    if bad:
+        details = ", ".join(f"{field} must be {type_names[field]}" for field in bad)
+        return f"{label}: wrong type: {details}"
+    return None
 
 
 def _read_items(golden_path: Path) -> tuple[list[dict], list[str], int]:
@@ -59,16 +103,41 @@ def _read_items(golden_path: Path) -> tuple[list[dict], list[str], int]:
             continue
         item_id = item.get("id")
         label = item_id if isinstance(item_id, str) and item_id else f"line {lineno}"
-        missing = [field for field in _REQUIRED_FIELDS if field not in item]
-        if missing:
-            problems.append(f"{label}: missing required field(s): {', '.join(missing)}")
-            continue
-        bad = [field for field, expected in _EXPECTED_TYPES.items()
-               if not _type_ok(item[field], expected)]
-        if bad:
-            details = ", ".join(f"{field} must be {_TYPE_NAMES[field]}" for field in bad)
-            problems.append(f"{label}: wrong type: {details}")
-            continue
+        if "expect_refusal" in item:
+            if not isinstance(item["expect_refusal"], bool):
+                problems.append(f"{label}: wrong type: expect_refusal must be a boolean")
+                continue
+            if item["expect_refusal"] is not True:
+                problems.append(f"{label}: expect_refusal must be true when present")
+                continue
+            forbidden = [field for field in _REFUSAL_FORBIDDEN_FIELDS if field in item]
+            if forbidden:
+                problems.append(
+                    f"{label}: refusal item must not include {', '.join(forbidden)}"
+                )
+                continue
+            problem = _validate_item_fields(
+                item,
+                label,
+                _REFUSAL_REQUIRED_FIELDS,
+                _REFUSAL_EXPECTED_TYPES,
+                _REFUSAL_TYPE_NAMES,
+            )
+            if problem:
+                problems.append(problem)
+                continue
+            if item["category"] != _REFUSAL_CATEGORY:
+                problems.append(
+                    f"{label}: refusal item category must be {_REFUSAL_CATEGORY!r}"
+                )
+                continue
+        else:
+            problem = _validate_item_fields(
+                item, label, _REQUIRED_FIELDS, _EXPECTED_TYPES, _TYPE_NAMES
+            )
+            if problem:
+                problems.append(problem)
+                continue
         if item["id"] in seen_ids:
             problems.append(f"{label}: duplicate id")
         else:
@@ -77,8 +146,13 @@ def _read_items(golden_path: Path) -> tuple[list[dict], list[str], int]:
     return items, problems, parsed_count
 
 
-def validate_golden(golden_path: Path, corpus_dir: Path,
-                    expected_items: int = EXPECTED_ITEMS) -> list[str]:
+def validate_golden(
+    golden_path: Path,
+    corpus_dir: Path,
+    expected_items: int = EXPECTED_ITEMS,
+    expected_answerable: int | None = None,
+    expected_unanswerable: int | None = None,
+) -> list[str]:
     items, problems, parsed_count = _read_items(golden_path)
     if parsed_count != expected_items:
         problems.append(f"expected {expected_items} items, found {parsed_count}")
@@ -87,14 +161,33 @@ def validate_golden(golden_path: Path, corpus_dir: Path,
         # unrepresented would only add noise.
         return problems
 
+    answerable = [item for item in items if not is_refusal_item(item)]
+    unanswerable = [item for item in items if is_refusal_item(item)]
+    if (
+        expected_answerable is None
+        and expected_unanswerable is None
+        and expected_items == EXPECTED_ITEMS
+        and parsed_count == expected_items
+    ):
+        expected_answerable = EXPECTED_ANSWERABLE
+        expected_unanswerable = EXPECTED_UNANSWERABLE
+    if expected_answerable is not None and len(answerable) != expected_answerable:
+        problems.append(
+            f"expected {expected_answerable} answerable items, found {len(answerable)}"
+        )
+    if expected_unanswerable is not None and len(unanswerable) != expected_unanswerable:
+        problems.append(
+            f"expected {expected_unanswerable} unanswerable items, found {len(unanswerable)}"
+        )
+
     required_files = {path.name for path in corpus_dir.glob("*.pdf")}
-    represented = {Path(item["file"]).name for item in items}
+    represented = {Path(item["file"]).name for item in answerable}
     for name in sorted(required_files - represented):
         problems.append(f"corpus file not represented in golden set: {name}")
 
     pages_by_file: dict[str, dict[int, str]] = {}
     missing_files: set[str] = set()
-    for item in items:
+    for item in answerable:
         name = Path(item["file"]).name
         if name in missing_files:
             continue

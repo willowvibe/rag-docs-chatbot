@@ -1,10 +1,13 @@
-"""LLM clients: Ollama Cloud by default, OpenRouter fallbacks, Anthropic optional."""
+"""LLM clients: Ollama Cloud by default, OpenRouter, Cohere, and Anthropic optional."""
 
 from __future__ import annotations
+
+import time
 
 import httpx
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+COHERE_URL = "https://api.cohere.ai/compatibility/v1/chat/completions"
 
 
 def _flatten_content(content) -> str:
@@ -102,14 +105,41 @@ class OllamaClient:
         return _Message(content)
 
 
-class OpenRouterClient:
-    """Duck-types the same Anthropic-style subset as OllamaClient."""
+class _OpenAICompatClient:
+    """Shared OpenAI-compatible chat completions client duck-typing Anthropic's subset."""
+
+    _provider_name = "OpenAI-compatible"
+    _url = ""
+    _extra_headers: dict[str, str] = {}
+    _extra_payload: dict[str, object] = {}
+    _transient_retries = 2
+    _retry_delay_seconds = 2.0
 
     def __init__(self, api_key: str, timeout: float = 120):
         self.api_key = api_key
         self.timeout = timeout
         self._http = httpx.Client(timeout=timeout)
         self.messages = _Messages(self)
+
+    def _post_with_retry(self, headers: dict[str, str], payload: dict) -> httpx.Response:
+        for attempt in range(self._transient_retries + 1):
+            try:
+                return self._http.post(
+                    self._url,
+                    headers=headers,
+                    json=payload,
+                )
+            except (
+                httpx.TimeoutException,
+                httpx.ConnectError,
+                httpx.RemoteProtocolError,
+            ) as exc:
+                if attempt == self._transient_retries:
+                    raise RuntimeError(f"{self._provider_name} request failed: {exc}") from None
+                time.sleep(self._retry_delay_seconds * (attempt + 1))
+            except httpx.HTTPError as exc:
+                raise RuntimeError(f"{self._provider_name} request failed: {exc}") from None
+        raise AssertionError("unreachable")
 
     def _create(self, model: str, max_tokens: int, temperature: float,
                 system: str, messages: list[dict]) -> _Message:
@@ -127,25 +157,17 @@ class OpenRouterClient:
             ],
             "temperature": temperature,
             "max_tokens": max_tokens,
-            # Free reasoning models spend the whole token budget thinking and return
-            # empty content, so reasoning is always disabled here.
-            "reasoning": {"enabled": False},
+            **self._extra_payload,
         }
-        try:
-            response = self._http.post(
-                OPENROUTER_URL,
-                headers={
-                    "Authorization": f"Bearer {self.api_key}",
-                    "X-Title": "rag-docs-chatbot",
-                },
-                json=payload,
-            )
-        except httpx.HTTPError as exc:
-            raise RuntimeError(f"OpenRouter request failed: {exc}") from None
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            **self._extra_headers,
+        }
+        response = self._post_with_retry(headers, payload)
         if not response.is_success:
             excerpt = response.text[:200].strip()
             raise RuntimeError(
-                f"OpenRouter request failed with status {response.status_code}: {excerpt}"
+                f"{self._provider_name} request failed with status {response.status_code}: {excerpt}"
             )
         data = response.json()
         choices = data.get("choices") or []
@@ -159,6 +181,24 @@ class OpenRouterClient:
         return _Message(content)
 
 
+class OpenRouterClient(_OpenAICompatClient):
+    """Duck-types the same Anthropic-style subset as OllamaClient."""
+
+    _provider_name = "OpenRouter"
+    _url = OPENROUTER_URL
+    _extra_headers = {"X-Title": "rag-docs-chatbot"}
+    # Free reasoning models spend the whole token budget thinking and return
+    # empty content, so reasoning is always disabled here.
+    _extra_payload = {"reasoning": {"enabled": False}}
+
+
+class CohereClient(_OpenAICompatClient):
+    """Cohere OpenAI-compatible client duck-typing the same Anthropic-style subset."""
+
+    _provider_name = "Cohere"
+    _url = COHERE_URL
+
+
 def make_provider_client(settings, provider: str):
     if provider == "ollama":
         return OllamaClient(
@@ -168,6 +208,8 @@ def make_provider_client(settings, provider: str):
         )
     if provider == "openrouter":
         return OpenRouterClient(settings.openrouter_api_key)
+    if provider == "cohere":
+        return CohereClient(settings.cohere_api_key)
     if provider == "anthropic":
         import anthropic
 

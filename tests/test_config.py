@@ -17,6 +17,7 @@ def test_defaults(monkeypatch):
         "OLLAMA_HOST",
         "ANTHROPIC_API_KEY",
         "OPENROUTER_API_KEY",
+        "COHERE_API_KEY",
         "RATE_LIMIT_ENABLED",
         "RAG_TOP_K",
         "RAG_MODEL",
@@ -44,6 +45,7 @@ def test_defaults(monkeypatch):
     assert s.ollama_api_key == ""
     assert s.ollama_host == "https://ollama.com"
     assert s.openrouter_api_key == ""
+    assert s.cohere_api_key == ""
     assert s.model == "glm-5.3-flash"
     assert s.cheap_model == "glm-5.3-flash"
     assert s.fallback_chain == []
@@ -53,6 +55,7 @@ def test_defaults(monkeypatch):
 
 
 def test_default_fallback_chain_when_both_keys_are_present(monkeypatch):
+    monkeypatch.delenv("LLM_PROVIDER", raising=False)
     monkeypatch.setenv("OLLAMA_API_KEY", "ollama-key")
     monkeypatch.setenv("OPENROUTER_API_KEY", "openrouter-key")
     monkeypatch.delenv("RAG_FALLBACK_MODELS", raising=False)
@@ -100,6 +103,37 @@ def test_openrouter_provider_reads_the_openrouter_key(monkeypatch):
     assert s.llm_api_key == "openrouter-key"
 
 
+def test_cohere_provider_uses_command_a_defaults(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "cohere")
+    monkeypatch.delenv("RAG_MODEL", raising=False)
+    monkeypatch.delenv("RAG_CHEAP_MODEL", raising=False)
+    monkeypatch.delenv("RAG_FALLBACK_MODEL", raising=False)
+    monkeypatch.delenv("RAG_FALLBACK_MODELS", raising=False)
+    s = load_settings()
+    assert s.llm_provider == "cohere"
+    assert s.model == "command-a-03-2025"
+    assert s.cheap_model == "command-a-03-2025"
+    assert s.fallback_chain == []
+    assert s.llm_key_env == "COHERE_API_KEY"
+
+
+def test_cohere_provider_reads_the_cohere_key(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "cohere")
+    monkeypatch.setenv("COHERE_API_KEY", "cohere-key")
+    monkeypatch.setenv("OLLAMA_API_KEY", "ollama-key")
+    s = load_settings()
+    assert s.llm_api_key == "cohere-key"
+
+
+def test_cohere_fallback_entries_without_a_key_are_dropped(monkeypatch):
+    monkeypatch.setenv("RAG_FALLBACK_MODELS", "cohere:command-a-03-2025")
+    monkeypatch.delenv("COHERE_API_KEY", raising=False)
+    assert load_settings().fallback_chain == []
+
+    monkeypatch.setenv("COHERE_API_KEY", "cohere-key")
+    assert load_settings().fallback_chain == [("cohere", "command-a-03-2025")]
+
+
 def test_openrouter_default_fallback_chain(monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "openrouter")
     monkeypatch.setenv("OPENROUTER_API_KEY", "openrouter-key")
@@ -141,6 +175,7 @@ def test_fallback_chain_splits_on_the_first_colon(monkeypatch):
 
 
 def test_legacy_fallback_model_uses_the_active_provider(monkeypatch):
+    monkeypatch.delenv("LLM_PROVIDER", raising=False)
     monkeypatch.setenv("OLLAMA_API_KEY", "ollama-key")
     monkeypatch.delenv("RAG_FALLBACK_MODELS", raising=False)
     monkeypatch.setenv("RAG_FALLBACK_MODEL", "backup-model:1")

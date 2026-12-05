@@ -5,6 +5,7 @@ import httpx
 import pytest
 
 from ragchat.llm import (
+    CohereClient,
     OpenRouterClient,
     OllamaClient,
     make_client,
@@ -20,6 +21,12 @@ def _client(handler, api_key="secret-key", host="https://ollama.example/", think
 
 def _openrouter_client(handler, api_key="secret-key"):
     client = OpenRouterClient(api_key)
+    client._http = httpx.Client(transport=httpx.MockTransport(handler))
+    return client
+
+
+def _cohere_client(handler, api_key="secret-key"):
+    client = CohereClient(api_key)
     client._http = httpx.Client(transport=httpx.MockTransport(handler))
     return client
 
@@ -364,6 +371,150 @@ def test_make_provider_client_returns_openrouter():
 
     assert isinstance(client, OpenRouterClient)
     assert client.api_key == "or-key"
+
+
+def test_make_client_returns_cohere_when_selected():
+    settings = SimpleNamespace(
+        llm_provider="cohere",
+        ollama_api_key="k",
+        ollama_host="https://ollama.com",
+        anthropic_api_key="a",
+        openrouter_api_key="or-key",
+        cohere_api_key="co-key",
+    )
+
+    client = make_client(settings)
+
+    assert isinstance(client, CohereClient)
+    assert client.api_key == "co-key"
+
+
+def test_make_provider_client_returns_cohere():
+    settings = SimpleNamespace(cohere_api_key="co-key")
+
+    client = make_provider_client(settings, "cohere")
+
+    assert isinstance(client, CohereClient)
+    assert client.api_key == "co-key"
+
+
+def test_cohere_create_posts_to_compatibility_endpoint():
+    captured = {}
+
+    def handler(request):
+        captured["url"] = str(request.url)
+        captured["authorization"] = request.headers["authorization"]
+        captured["has_title"] = "x-title" in request.headers
+        captured["body"] = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {"message": {"content": "hello"}, "finish_reason": "COMPLETE"}
+                ]
+            },
+        )
+
+    client = _cohere_client(handler)
+    result = client.messages.create(
+        model="command-a-03-2025",
+        max_tokens=700,
+        temperature=0,
+        system="system rules",
+        messages=[{"role": "user", "content": "the question"}],
+    )
+
+    assert captured["url"] == "https://api.cohere.ai/compatibility/v1/chat/completions"
+    assert captured["authorization"] == "Bearer secret-key"
+    assert captured["has_title"] is False
+    assert captured["body"] == {
+        "model": "command-a-03-2025",
+        "messages": [
+            {"role": "system", "content": "system rules"},
+            {"role": "user", "content": "the question"},
+        ],
+        "temperature": 0,
+        "max_tokens": 700,
+    }
+    assert result.content[0].type == "text"
+    assert result.content[0].text == "hello"
+
+
+def test_cohere_non_200_raises_without_leaking_the_key():
+    def handler(request):
+        return httpx.Response(429, json={"message": "rate limited"})
+
+    client = _cohere_client(handler, api_key="super-secret-key")
+
+    with pytest.raises(RuntimeError) as exc_info:
+        client.messages.create(
+            model="command-a-03-2025",
+            max_tokens=10,
+            temperature=0,
+            system="s",
+            messages=[{"role": "user", "content": "q"}],
+        )
+
+    message = str(exc_info.value)
+    assert "Cohere request failed with status 429" in message
+    assert "rate limited" in message
+    assert "super-secret-key" not in message
+
+
+def test_cohere_empty_content_raises_with_the_model_and_finish_reason():
+    def handler(request):
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {"message": {"content": "   "}, "finish_reason": "MAX_TOKENS"}
+                ]
+            },
+        )
+
+    client = _cohere_client(handler, api_key="super-secret-key")
+
+    with pytest.raises(RuntimeError) as exc_info:
+        client.messages.create(
+            model="command-a-03-2025",
+            max_tokens=700,
+            temperature=0,
+            system="s",
+            messages=[{"role": "user", "content": "q"}],
+        )
+
+    message = str(exc_info.value)
+    assert "empty completion" in message
+    assert "command-a-03-2025" in message
+    assert "finish_reason=MAX_TOKENS" in message
+    assert "super-secret-key" not in message
+
+
+def test_cohere_retries_transient_read_timeout(monkeypatch):
+    monkeypatch.setattr("ragchat.llm.time.sleep", lambda _s: None)
+    attempts = 0
+
+    def handler(request):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise httpx.ReadTimeout("The read operation timed out", request=request)
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": "ok"}, "finish_reason": "COMPLETE"}]},
+        )
+
+    client = _cohere_client(handler)
+    result = client.messages.create(
+        model="command-a-03-2025",
+        max_tokens=10,
+        temperature=0,
+        system="s",
+        messages=[{"role": "user", "content": "q"}],
+    )
+
+    assert attempts == 2
+    assert result.content[0].text == "ok"
 
 
 def test_make_provider_client_rejects_an_unknown_provider():

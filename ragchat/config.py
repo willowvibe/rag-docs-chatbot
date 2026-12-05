@@ -14,6 +14,7 @@ DEFAULT_MODELS = {
         "inclusionai/ling-3.2-flash:free",
         "inclusionai/ling-3.2-flash:free",
     ),
+    "cohere": ("command-a-03-2025", "command-a-03-2025"),
     "anthropic": ("claude-sonnet-5-5", "claude-haiku-5-5"),
 }
 
@@ -27,10 +28,11 @@ DEFAULT_FALLBACK_CHAIN = {
         ("openrouter", "nvidia/nemotron-3.5-super-vl:free"),
         ("ollama", "glm-5.3-flash"),
     ],
+    "cohere": [],
     "anthropic": [],
 }
 
-FALLBACK_PROVIDERS = {"ollama", "openrouter", "anthropic"}
+FALLBACK_PROVIDERS = {"ollama", "openrouter", "cohere", "anthropic"}
 
 DEFAULT_RERANK_MODEL = "Xenova/ms-marco-MiniLM-L-12-v2"
 
@@ -43,6 +45,7 @@ class Settings:
     ollama_host: str
     anthropic_api_key: str
     openrouter_api_key: str
+    cohere_api_key: str
     model: str
     cheap_model: str
     fallback_chain: list[tuple[str, str]]
@@ -63,6 +66,8 @@ class Settings:
             return self.ollama_api_key
         if self.llm_provider == "openrouter":
             return self.openrouter_api_key
+        if self.llm_provider == "cohere":
+            return self.cohere_api_key
         return self.anthropic_api_key
 
     @property
@@ -71,6 +76,8 @@ class Settings:
             return "OLLAMA_API_KEY"
         if self.llm_provider == "openrouter":
             return "OPENROUTER_API_KEY"
+        if self.llm_provider == "cohere":
+            return "COHERE_API_KEY"
         return "ANTHROPIC_API_KEY"
 
 
@@ -119,10 +126,12 @@ def _drop_entries_without_keys(
     ollama_api_key: str,
     openrouter_api_key: str,
     anthropic_api_key: str,
+    cohere_api_key: str = "",
 ) -> list[tuple[str, str]]:
     keys = {
         "ollama": ollama_api_key,
         "openrouter": openrouter_api_key,
+        "cohere": cohere_api_key,
         "anthropic": anthropic_api_key,
     }
     return [(provider, model) for provider, model in chain if keys.get(provider)]
@@ -139,6 +148,7 @@ def load_settings() -> Settings:
     ollama_api_key = os.environ.get("OLLAMA_API_KEY", "").strip()
     anthropic_api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
     openrouter_api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+    cohere_api_key = os.environ.get("COHERE_API_KEY", "").strip()
 
     fallback_chain_raw = os.environ.get("RAG_FALLBACK_MODELS", "").strip()
     legacy_fallback_raw = os.environ.get("RAG_FALLBACK_MODEL", "").strip()
@@ -159,6 +169,7 @@ def load_settings() -> Settings:
         ollama_api_key=ollama_api_key,
         openrouter_api_key=openrouter_api_key,
         anthropic_api_key=anthropic_api_key,
+        cohere_api_key=cohere_api_key,
     )
 
     rate_limit_enabled = _env_flag("RATE_LIMIT_ENABLED", False)
@@ -178,6 +189,7 @@ def load_settings() -> Settings:
         ).rstrip("/"),
         anthropic_api_key=anthropic_api_key,
         openrouter_api_key=openrouter_api_key,
+        cohere_api_key=cohere_api_key,
         model=os.environ.get("RAG_MODEL", "").strip() or default_model,
         cheap_model=os.environ.get("RAG_CHEAP_MODEL", "").strip() or default_cheap_model,
         fallback_chain=fallback_chain,

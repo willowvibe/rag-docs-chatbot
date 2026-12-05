@@ -38,3 +38,11 @@
 {"id": "q38", "question": "If a system asks for both a PIN and a password, has it achieved multifactor authentication?", "file": "corpus/nist-sp-800-63-4.pdf", "page": 21, "evidence_phrase": "Multiple instances of the same factor still constitute single-factor", "category": "cross-doc"}
 {"id": "q39", "question": "According to the AAL summary table, what must be required at AAL3 in addition to protection against verifier compromise?", "file": "corpus/nist-sp-800-63-4.pdf", "page": 46, "evidence_phrase": "Require phishing resistance and", "category": "cross-doc"}
 {"id": "q40", "question": "What term describes requiring a person to actively confirm that they intend to log in, as a defense against malware on their device?", "file": "corpus/nist-sp-800-63-4.pdf", "page": 75, "evidence_phrase": "Authentication intent is a countermeasure", "category": "cross-doc"}
+{"id": "q41", "question": "What is the default network port used by PostgreSQL?", "expect_refusal": true, "category": "unanswerable"}
+{"id": "q42", "question": "How many teaspoons are in one tablespoon?", "expect_refusal": true, "category": "unanswerable"}
+{"id": "q43", "question": "What is the capital city of Australia?", "expect_refusal": true, "category": "unanswerable"}
+{"id": "q44", "question": "What minimum memory cost and iteration count does NIST SP 800-63B-4 specify for Argon2id password hashing?", "expect_refusal": true, "category": "unanswerable"}
+{"id": "q45", "question": "What minimum PBKDF2 iteration count is specified in NIST SP 800-132 for password-based key derivation?", "expect_refusal": true, "category": "unanswerable"}
+{"id": "q46", "question": "How many hours does GDPR allow an organization to notify a supervisory authority after a personal data breach?", "expect_refusal": true, "category": "unanswerable"}
+{"id": "q47", "question": "What HTTP status code must an OAuth 2.0 authorization server return when PKCE code_verifier validation fails?", "expect_refusal": true, "category": "unanswerable"}
+{"id": "q48", "question": "What PCI DSS requirement mandates multi-factor authentication for all non-console administrative access?", "expect_refusal": true, "category": "unanswerable"}
