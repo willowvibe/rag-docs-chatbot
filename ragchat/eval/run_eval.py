@@ -11,7 +11,7 @@ from pathlib import Path
 
 import psycopg
 
-from ragchat.answer import answer as answer_fn
+from ragchat.answer import REFUSAL, answer as answer_fn
 from ragchat.embeddings import Embedder
 from ragchat.eval.validate_golden import EXPECTED_ITEMS, load_golden
 from ragchat.rerank import Reranker
@@ -129,11 +129,13 @@ def run_eval(golden_path: Path, store: Store, embedder: Embedder, client,
     faithfulness_total = 0.0
     judged = 0
     judge_unparsed = 0
+    answerable_n = 0
+    refusal_n = 0
+    refusal_ok = 0
+    false_refusals = 0
     per_question = []
 
     for item in items:
-        gold_name = Path(item["file"]).name
-        phrase = item["evidence_phrase"]
         vector = embedder.embed([item["question"]])[0]
         search_k = candidates if reranker is not None and candidates is not None else k
         hits = store.search(
@@ -141,6 +143,26 @@ def run_eval(golden_path: Path, store: Store, embedder: Embedder, client,
         )
         if reranker is not None:
             hits = reranker.rerank(item["question"], hits, k)
+
+        if item.get("expect_refusal") is True:
+            # Unanswerable question: retrieval and answering run as usual, but only
+            # the refusal outcome is scored. No gold page exists, so these items
+            # stay out of every retrieval/grounding/faithfulness denominator.
+            result = answer_fn(
+                item["question"], hits, client=client, model=model, fallbacks=[]
+            )
+            refused = result.text == REFUSAL
+            refusal_n += 1
+            refusal_ok += int(refused)
+            per_question.append({
+                "id": item["id"], "refusal_expected": True, "refused": refused,
+                "answer": result.text,
+            })
+            continue
+
+        answerable_n += 1
+        gold_name = Path(item["file"]).name
+        phrase = item["evidence_phrase"]
         rank = next((i for i, h in enumerate(hits, start=1)
                      if Path(h.file).name == gold_name and h.page == item["page"]), None)
         hit = rank is not None
@@ -157,6 +179,8 @@ def run_eval(golden_path: Path, store: Store, embedder: Embedder, client,
         result = answer_fn(
             item["question"], hits, client=client, model=model, fallbacks=[]
         )
+        refused = result.text == REFUSAL
+        false_refusals += int(refused)
         page_ok = any(c.page == item["page"] and Path(c.file).name == gold_name
                       for c in result.citations)
         grounded += int(page_ok)
@@ -178,20 +202,29 @@ def run_eval(golden_path: Path, store: Store, embedder: Embedder, client,
             "evidence_rank": evidence_rank, "cited_gold_page": page_ok,
             "cited_evidence": cited_evidence,
             "faithfulness": None if score is None else round(score, 3),
+            "refused": refused,
             "answer": result.text,
         })
 
     n = len(items)
     return {
         "n": n,
+        "n_answerable": answerable_n,
+        "n_refusal": refusal_n,
         "k": k,
-        "hit_at_k": round(hits_ok / n, 3) if n else 0.0,
-        "mrr": round(rr_total / n, 3) if n else 0.0,
-        "grounding_rate": round(grounded / n, 3) if n else 0.0,
-        "evidence_hit_at_k": round(evidence_hits_ok / n, 3) if n else 0.0,
-        "evidence_mrr": round(evidence_rr_total / n, 3) if n else 0.0,
-        "evidence_grounding_rate": round(evidence_grounded / n, 3) if n else 0.0,
+        "hit_at_k": round(hits_ok / answerable_n, 3) if answerable_n else 0.0,
+        "mrr": round(rr_total / answerable_n, 3) if answerable_n else 0.0,
+        "grounding_rate": round(grounded / answerable_n, 3) if answerable_n else 0.0,
+        "evidence_hit_at_k": round(evidence_hits_ok / answerable_n, 3) if answerable_n else 0.0,
+        "evidence_mrr": round(evidence_rr_total / answerable_n, 3) if answerable_n else 0.0,
+        "evidence_grounding_rate": (
+            round(evidence_grounded / answerable_n, 3) if answerable_n else 0.0
+        ),
         "faithfulness": round(faithfulness_total / judged, 3) if judged else None,
+        "refusal_accuracy": round(refusal_ok / refusal_n, 3) if refusal_n else None,
+        "false_refusal_rate": (
+            round(false_refusals / answerable_n, 3) if answerable_n else None
+        ),
         "judge_unparsed": judge_unparsed,
         "per_question": per_question,
     }
@@ -202,13 +235,20 @@ def render_markdown(results: dict, model: str, file_counts: dict[str, int],
                     hybrid: bool = False) -> str:
     row_lines = []
     for q in results["per_question"]:
+        refused = q.get("refused")
+        refused_text = "-" if refused is None else ("yes" if refused else "no")
+        if q.get("refusal_expected"):
+            row_lines.append(
+                f"| {q['id']} | - | - | - | - | - | - | - | {refused_text} |"
+            )
+            continue
         faith = "-" if q["faithfulness"] is None else f"{q['faithfulness']:.2f}"
         row_lines.append(
             f"| {q['id']} | {'yes' if q['hit'] else 'no'} | {q['rank'] or '-'} | "
             f"{'yes' if q['cited_gold_page'] else 'no'} | {faith} | "
             f"{'yes' if q['evidence_rank'] else 'no'} | "
             f"{q['evidence_rank'] or '-'} | "
-            f"{'yes' if q['cited_evidence'] else 'no'} |"
+            f"{'yes' if q['cited_evidence'] else 'no'} | {refused_text} |"
         )
     rows = "\n".join(row_lines)
     total_chunks = sum(file_counts.values())
@@ -219,11 +259,21 @@ def render_markdown(results: dict, model: str, file_counts: dict[str, int],
     unparsed = results.get("judge_unparsed", 0)
     note = ""
     if unparsed:
-        scored = results["n"] - unparsed
+        scored = results.get("n_answerable", results["n"]) - unparsed
         note = (
             f"\n> {unparsed} judge reply(ies) could not be parsed and were excluded from the "
             f"faithfulness mean (scored questions: {scored}).\n"
         )
+    refusal_accuracy = results.get("refusal_accuracy")
+    refusal_accuracy_text = "n/a" if refusal_accuracy is None else f"{refusal_accuracy:.1%}"
+    false_refusal_rate = results.get("false_refusal_rate")
+    false_refusal_text = "n/a" if false_refusal_rate is None else f"{false_refusal_rate:.1%}"
+    n_refusal = results.get("n_refusal", 0)
+    n_answerable = results.get("n_answerable", results["n"])
+    questions_text = (
+        f"{results['n']} ({n_answerable} answerable + {n_refusal} unanswerable)"
+        if n_refusal else f"{results['n']}"
+    )
     difference = (
         f"Evidence metrics count any retrieved or cited passage that contains the question's "
         f"evidence phrase; the page-based metrics — Retrieval hit@{results['k']} "
@@ -232,7 +282,7 @@ def render_markdown(results: dict, model: str, file_counts: dict[str, int],
     )
     return f"""# Retrieval and faithfulness eval
 
-Corpus: {total_chunks} chunks across the golden files ({per_file}) · k = {results['k']} · retrieval: {retrieval_mode} · reranker: {f'`{reranker_model}`' if reranker_model else 'none'} · answer model: `{model}` · questions: {results['n']}
+Corpus: {total_chunks} chunks across the golden files ({per_file}) · k = {results['k']} · retrieval: {retrieval_mode} · reranker: {f'`{reranker_model}`' if reranker_model else 'none'} · answer model: `{model}` · questions: {questions_text}
 
 | Metric | Value | Basis |
 |---|---|---|
@@ -243,14 +293,16 @@ Corpus: {total_chunks} chunks across the golden files ({per_file}) · k = {resul
 | MRR | **{results['mrr']:.3f}** | (strict: exact gold page) |
 | Citation points at the gold page | **{results['grounding_rate']:.1%}** | (strict: exact gold page) |
 | Faithfulness (LLM judge, 0–1) | **{faithfulness_text}** | LLM judge |
+| Refusal accuracy | **{refusal_accuracy_text}** | share of unanswerable questions refused |
+| False refusal rate | **{false_refusal_text}** | share of answerable questions refused |
 | Judge replies unparsed | {unparsed} | judge parse status |
 {note}
-{difference}
+{difference} Unanswerable questions are scored only on the refusal outcome and are excluded from every metric above except the two refusal rates.
 
 ## Per question
 
-| id | in top-k | rank | gold page cited | faithfulness | evidence in top-k | evidence rank | evidence cited |
-|---|---|---|---|---|---|---|---|
+| id | in top-k | rank | gold page cited | faithfulness | evidence in top-k | evidence rank | evidence cited | refused |
+|---|---|---|---|---|---|---|---|---|
 {rows}
 
 Reproduce with `make eval` (needs `OLLAMA_API_KEY`, or `OPENROUTER_API_KEY` with LLM_PROVIDER=openrouter, or `ANTHROPIC_API_KEY` with LLM_PROVIDER=anthropic, plus an ingested corpus).
@@ -331,6 +383,7 @@ def main(argv: list[str]) -> int:
     file_counts = {
         Path(item["file"]).name: store.count_for_file(Path(item["file"]).name)
         for item in items
+        if "file" in item
     }
     rerank_enabled = getattr(settings, "rerank_enabled", False)
     rerank_model = (

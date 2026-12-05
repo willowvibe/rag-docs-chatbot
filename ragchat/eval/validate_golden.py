@@ -8,9 +8,13 @@ from pathlib import Path
 
 from ragchat.ingest.parsers import parse_document
 
-EXPECTED_ITEMS = 40
+EXPECTED_ANSWERABLE = 40
+EXPECTED_REFUSAL = 8
+EXPECTED_ITEMS = EXPECTED_ANSWERABLE + EXPECTED_REFUSAL
 
 _REQUIRED_FIELDS = ("id", "question", "file", "page", "evidence_phrase")
+_REFUSAL_REQUIRED_FIELDS = ("id", "question")
+_REFUSAL_FORBIDDEN_FIELDS = ("file", "page", "evidence_phrase")
 _EXPECTED_TYPES: dict[str, type] = {
     "id": str,
     "question": str,
@@ -59,16 +63,33 @@ def _read_items(golden_path: Path) -> tuple[list[dict], list[str], int]:
             continue
         item_id = item.get("id")
         label = item_id if isinstance(item_id, str) and item_id else f"line {lineno}"
-        missing = [field for field in _REQUIRED_FIELDS if field not in item]
-        if missing:
-            problems.append(f"{label}: missing required field(s): {', '.join(missing)}")
-            continue
-        bad = [field for field, expected in _EXPECTED_TYPES.items()
-               if not _type_ok(item[field], expected)]
-        if bad:
-            details = ", ".join(f"{field} must be {_TYPE_NAMES[field]}" for field in bad)
-            problems.append(f"{label}: wrong type: {details}")
-            continue
+        if item.get("expect_refusal") is True:
+            missing = [f for f in _REFUSAL_REQUIRED_FIELDS if f not in item]
+            if missing:
+                problems.append(f"{label}: missing required field(s): {', '.join(missing)}")
+                continue
+            bad = [f for f in _REFUSAL_REQUIRED_FIELDS if not _type_ok(item[f], str)]
+            if bad:
+                details = ", ".join(f"{f} must be {_TYPE_NAMES[f]}" for f in bad)
+                problems.append(f"{label}: wrong type: {details}")
+                continue
+            extra = [f for f in _REFUSAL_FORBIDDEN_FIELDS if f in item]
+            if extra:
+                problems.append(
+                    f"{label}: refusal item must not have field(s): {', '.join(extra)}"
+                )
+                continue
+        else:
+            missing = [field for field in _REQUIRED_FIELDS if field not in item]
+            if missing:
+                problems.append(f"{label}: missing required field(s): {', '.join(missing)}")
+                continue
+            bad = [field for field, expected in _EXPECTED_TYPES.items()
+                   if not _type_ok(item[field], expected)]
+            if bad:
+                details = ", ".join(f"{field} must be {_TYPE_NAMES[field]}" for field in bad)
+                problems.append(f"{label}: wrong type: {details}")
+                continue
         if item["id"] in seen_ids:
             problems.append(f"{label}: duplicate id")
         else:
@@ -82,19 +103,32 @@ def validate_golden(golden_path: Path, corpus_dir: Path,
     items, problems, parsed_count = _read_items(golden_path)
     if parsed_count != expected_items:
         problems.append(f"expected {expected_items} items, found {parsed_count}")
+    elif expected_items == EXPECTED_ITEMS:
+        refusal_count = sum(1 for item in items if item.get("expect_refusal") is True)
+        answerable_count = len(items) - refusal_count
+        if answerable_count != EXPECTED_ANSWERABLE:
+            problems.append(
+                f"expected {EXPECTED_ANSWERABLE} answerable items, found {answerable_count}"
+            )
+        if refusal_count != EXPECTED_REFUSAL:
+            problems.append(
+                f"expected {EXPECTED_REFUSAL} unanswerable items, found {refusal_count}"
+            )
     if parsed_count == 0:
         # An empty set already fails the count check; listing every corpus file as
         # unrepresented would only add noise.
         return problems
 
     required_files = {path.name for path in corpus_dir.glob("*.pdf")}
-    represented = {Path(item["file"]).name for item in items}
+    represented = {Path(item["file"]).name for item in items if "file" in item}
     for name in sorted(required_files - represented):
         problems.append(f"corpus file not represented in golden set: {name}")
 
     pages_by_file: dict[str, dict[int, str]] = {}
     missing_files: set[str] = set()
     for item in items:
+        if item.get("expect_refusal") is True:
+            continue
         name = Path(item["file"]).name
         if name in missing_files:
             continue
